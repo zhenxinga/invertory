@@ -1,0 +1,18 @@
+[
+  "source/client/src/pages/ProductDetailPage/ProductDetailPage.tsx",
+  "source/client/src/pages/ProductsPage/ProductsPage.tsx",
+  "source/client/src/pages/AnalyticsPage/AnalyticsPage.tsx",
+  "source/client/src/api/index.ts",
+  "source/shared/api.interface.ts",
+  "source/client/src/utils/excel-import.ts",
+  "source/server/modules/product/product.controller.ts",
+  "source/server/modules/product/product.service.ts",
+  "source/server/modules/analytics/analytics.service.ts",
+  "source/server/modules/dashboard/dashboard.service.ts",
+  "source/server/modules/mock/mock-data.ts",
+  "source/client/src/pages/AlertsPage/AlertsPage.tsx",
+  "source/client/src/components/CostPriceDisplay.tsx",
+  "source/server/modules/alert/alert.service.ts",
+  "source/server/modules/inbound/inbound.service.ts",
+  "source/server/modules/outbound/outbound.service.ts"
+]

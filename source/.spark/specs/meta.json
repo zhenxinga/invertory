@@ -1,0 +1,28 @@
+{
+  "activeSpecID": "Inventory-Attachment-Images",
+  "specsMeta": [
+    {
+      "id": "Inventory-Attachment-Images",
+      "status": "finished",
+      "type": "normal",
+      "label": "库存管理系统-附件图片功能",
+      "description": "",
+      "updateTime": "2026-02-25T06:33:29.091Z",
+      "conversationID": "conversation_4jgbw2km24ed3",
+      "taskExecMode": "yolo",
+      "detail": {
+        "tasks": [
+          {
+            "id": "inventory-attachment-tasks",
+            "label": "库存附件图片功能开发任务清单",
+            "language": "json"
+          }
+        ],
+        "preview": [],
+        "spec_doc": []
+      },
+      "taskCostTime": 1371992,
+      "specStartArtifactVersion": 1857009779939380
+    }
+  ]
+}

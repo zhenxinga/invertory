@@ -1,0 +1,190 @@
+{
+  "tasks": [
+    {
+      "id": 1,
+      "name": "数据库服务创建 - 扩展表结构支持附件",
+      "status": "completed",
+      "type": "normal",
+      "subtasks": [
+        "使用 ddl_sql 工具修改 inbound_record 表，添加 attachments 字段（使用已有的 fileAttachmentArray 自定义类型）",
+        "使用 ddl_sql 工具修改 outbound_record 表，添加 attachments 字段（使用已有的 fileAttachmentArray 自定义类型）",
+        "使用 ddl_sql 工具修改或确认 product 表，添加 image_attachment 字段（使用已有的 fileAttachment 自定义类型）",
+        "检查数据库 schema 更新，确保 server/database/schema.ts 文件正确生成",
+        "编写前后端共享的附件相关类型定义到 shared/api.interface.ts，包括 FileAttachment 类型及相关的请求/响应接口"
+      ],
+      "requirements": [
+        "1.1",
+        "1.2",
+        "1.3",
+        "1.4"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "服务端 - Inbound模块开发（支持附件）",
+      "status": "completed",
+      "type": "normal",
+      "subtasks": [
+        "检查 shared/api.interface.ts 中的类型定义，确保包含入库附件相关的请求和响应类型",
+        "编写 InboundService 层业务逻辑，支持创建、更新、查询入库记录时处理 attachments 字段",
+        "实现 InboundController 层，提供支持附件的 REST API：POST /api/inbound-records, PATCH /api/inbound-records/:id, GET /api/inbound-records, GET /api/inbound-records/:id",
+        "检查后端实现逻辑和数据库结构的一致性，进行接口测试，首先列出本次新增的所有接口，每个接口都要做测试，并检查服务端错误日志"
+      ],
+      "requirements": [
+        "1.1",
+        "1.4"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "服务端 - Outbound模块开发（支持附件）",
+      "status": "completed",
+      "type": "normal",
+      "subtasks": [
+        "检查 shared/api.interface.ts 中的类型定义，确保包含出库附件相关的请求和响应类型",
+        "编写 OutboundService 层业务逻辑，支持创建、更新、查询出库记录时处理 attachments 字段",
+        "实现 OutboundController 层，提供支持附件的 REST API：POST /api/outbound-records, PATCH /api/outbound-records/:id, GET /api/outbound-records, GET /api/outbound-records/:id",
+        "检查后端实现逻辑和数据库结构的一致性，进行接口测试，首先列出本次新增的所有接口，每个接口都要做测试，并检查服务端错误日志"
+      ],
+      "requirements": [
+        "1.2",
+        "1.4"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "服务端 - Product模块开发（支持图片附件）",
+      "status": "completed",
+      "type": "normal",
+      "subtasks": [
+        "检查 shared/api.interface.ts 中的类型定义，确保包含货品图片附件相关的请求和响应类型",
+        "编写 ProductService 层业务逻辑，支持创建、更新、查询货品时处理 image_attachment 字段",
+        "实现 ProductController 层，提供支持图片附件的 REST API：POST /api/products, PATCH /api/products/:id, GET /api/products, GET /api/products/:id",
+        "检查后端实现逻辑和数据库结构的一致性，进行接口测试，首先列出本次新增的所有接口，每个接口都要做测试，并检查服务端错误日志"
+      ],
+      "requirements": [
+        "1.3",
+        "1.4"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "前端 - 入库管理页开发（集成附件上传与展示）",
+      "status": "completed",
+      "type": "normal",
+      "subtasks": [
+        "配置当前页面路由和导航布局检查",
+        "在入库单创建/编辑弹窗中，集成文件上传组件，使用 @lark-apaas/client-toolkit/dataloom 实现前端附件上传至永久存储服务",
+        "生成调用对应服务端接口的页面，在入库单列表表格中新增'附件'列，展示附件图标或缩略图数量",
+        "并行开发 附件上传区域组件、附件列表展示组件，并集成到页面中",
+        "检查前后端是否完成集成，确保数据完全来源于真实后端服务，禁止使用 mock 数据"
+      ],
+      "requirements": [
+        "1.1",
+        "1.4"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "前端 - 入库单详情页开发（集成附件展示与预览）",
+      "status": "completed",
+      "type": "normal",
+      "subtasks": [
+        "配置当前页面路由和导航布局检查",
+        "生成调用对应服务端接口的页面，在入库单详情区域增加'附件'展示模块，以网格或列表形式展示所有关联附件",
+        "开发附件预览组件，支持点击附件进行预览（图片使用 @client/src/components/ui/image 组件直接查看，其他文件提供下载）",
+        "检查前后端是否完成集成，确保数据完全来源于真实后端服务，禁止使用 mock 数据"
+      ],
+      "requirements": [
+        "1.1",
+        "1.4"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "前端 - 出库管理页开发（集成附件上传与展示）",
+      "status": "completed",
+      "type": "normal",
+      "subtasks": [
+        "配置当前页面路由和导航布局检查",
+        "在出库单创建/编辑弹窗中，集成文件上传组件，使用 @lark-apaas/client-toolkit/dataloom 实现前端附件上传至永久存储服务",
+        "生成调用对应服务端接口的页面，在出库单列表表格中新增'附件'列，展示附件图标或缩略图数量",
+        "并行开发 附件上传区域组件、附件列表展示组件，并集成到页面中",
+        "检查前后端是否完成集成，确保数据完全来源于真实后端服务，禁止使用 mock 数据"
+      ],
+      "requirements": [
+        "1.2",
+        "1.4"
+      ]
+    },
+    {
+      "id": 8,
+      "name": "前端 - 出库单详情页开发（集成附件展示与预览）",
+      "status": "completed",
+      "type": "normal",
+      "subtasks": [
+        "配置当前页面路由和导航布局检查",
+        "生成调用对应服务端接口的页面，在出库单详情区域增加'附件'展示模块，以网格或列表形式展示所有关联附件",
+        "开发附件预览组件，支持点击附件进行预览（图片使用 @client/src/components/ui/image 组件直接查看，其他文件提供下载）",
+        "检查前后端是否完成集成，确保数据完全来源于真实后端服务，禁止使用 mock 数据"
+      ],
+      "requirements": [
+        "1.2",
+        "1.4"
+      ]
+    },
+    {
+      "id": 9,
+      "name": "前端 - 货品管理页开发（集成图片上传与展示）",
+      "status": "completed",
+      "type": "normal",
+      "subtasks": [
+        "配置当前页面路由和导航布局检查",
+        "在货品创建/编辑弹窗中，集成文件上传组件，使用 @lark-apaas/client-toolkit/dataloom 实现前端图片上传至永久存储服务",
+        "生成调用对应服务端接口的页面，在货品列表表格中新增'图片'列，使用 @client/src/components/ui/image 组件展示缩略图",
+        "并行开发 图片上传区域组件、图片预览组件，并集成到页面中",
+        "检查前后端是否完成集成，确保数据完全来源于真实后端服务，禁止使用 mock 数据"
+      ],
+      "requirements": [
+        "1.3",
+        "1.4"
+      ]
+    },
+    {
+      "id": 10,
+      "name": "前端 - 货品详情页开发（集成图片展示）",
+      "status": "completed",
+      "type": "normal",
+      "subtasks": [
+        "配置当前页面路由和导航布局检查",
+        "生成调用对应服务端接口的页面，在货品基础信息区域增加图片展示模块，使用 @client/src/components/ui/image 组件展示大图",
+        "并行开发 货品图片展示模块组件，并添加到页面中",
+        "检查前后端是否完成集成，确保数据完全来源于真实后端服务，禁止使用 mock 数据"
+      ],
+      "requirements": [
+        "1.3",
+        "1.4"
+      ]
+    },
+    {
+      "id": 11,
+      "name": "验收测试",
+      "status": "completed",
+      "type": "normal",
+      "subtasks": [
+        "汇总本次涉及的所有页面路由，逐条验证路由可达与导航一致性，修复所有不一致和异常",
+        "检查服务端和前端的接口设计是否遵循 shared/api.interface.ts 文件的定义",
+        "检查所有页面主功能是否正确，组件使用是否符合规范，并梳理所有页面调用的所有接口，包括所有 CRUD 接口等，保证未使用 mock 数据",
+        "根据梳理出来的所有接口并行测试，禁止跳过任何接口，检查接口结果和日志信息，并修复错误",
+        "检查所有日志信息是否有错误，并进行排查和修复",
+        "检查所有页面在 Layout 内容区域内的布局表现，确保无边距冲突、内容溢出问题"
+      ],
+      "requirements": [
+        "1.1",
+        "1.2",
+        "1.3",
+        "1.4"
+      ]
+    }
+  ]
+}
