@@ -10,11 +10,15 @@ export class LocalAuthController {
   login(@Body() body: { account?: unknown; password?: unknown }, @Res({ passthrough: true }) response: Response) {
     const result = this.auth.login(body?.account, body?.password);
     response.setHeader('Set-Cookie', result.cookie);
+    response.setHeader('Cache-Control', 'no-store, private, max-age=0');
+    response.setHeader('Pragma', 'no-cache');
     return { user: result.user };
   }
 
   @Get('session')
-  session(@Req() request: Request) {
+  session(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    response.setHeader('Cache-Control', 'no-store, private, max-age=0');
+    response.setHeader('Pragma', 'no-cache');
     const user = this.auth.getUserFromRequestCookie(request.headers.cookie);
     return user ? { user } : { user: null };
   }
@@ -22,6 +26,8 @@ export class LocalAuthController {
   @Post('logout')
   logout(@Res({ passthrough: true }) response: Response) {
     response.setHeader('Set-Cookie', this.auth.clearCookie());
+    response.setHeader('Cache-Control', 'no-store, private, max-age=0');
+    response.setHeader('Pragma', 'no-cache');
     return { success: true };
   }
 }

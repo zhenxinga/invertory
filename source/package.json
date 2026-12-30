@@ -11,7 +11,6 @@
     "dev": "./scripts/dev.sh",
     "dev:server": "nest start --watch",
     "dev:client": "rspack serve --config rspack.config.js --env mode=development",
-    "gen:db-schema": "fullstack-cli gen-db-schema",
     "gen:openapi": "echo 'UNSUPPORTED, SKIP'",
     "build": "./scripts/build.sh",
     "build:prod": "npm run build:server && npm run build:client",
@@ -200,6 +199,10 @@
   "jest": {
     "preset": "ts-jest",
     "testEnvironment": "node",
+    "moduleNameMapper": {
+      "^@server/(.*)$": "<rootDir>/server/$1",
+      "^@shared/(.*)$": "<rootDir>/shared/$1"
+    },
     "testMatch": [
       "<rootDir>/server/**/*.spec.ts",
       "<rootDir>/test/unit/**/*.spec.ts"

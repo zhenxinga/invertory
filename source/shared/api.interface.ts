@@ -172,6 +172,8 @@ export interface InboundRecord {
 
 /** 创建入库记录请求 */
 export interface CreateInboundRequest {
+  /** Reuse the same key when retrying one create operation. */
+  idempotencyKey?: string;
   items: InboundItem[];
   operator: string;
   warehouse?: string;
@@ -252,6 +254,8 @@ export interface OutboundRecord {
 
 /** 创建出库记录请求 */
 export interface CreateOutboundRequest {
+  /** Reuse the same key when retrying one create operation. */
+  idempotencyKey?: string;
   items: OutboundItem[];
   operator: string;
   warehouse?: string;

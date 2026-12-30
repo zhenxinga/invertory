@@ -3,8 +3,10 @@ import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import * as sqliteSchema from '@server/database/sqlite/business.schema';
-import { alertRecord, outboundRecord, product, stocktakeItem, stocktakeOrder } from '@server/database/sqlite/business.schema';
+import { alertRecord, outboundRecord, product } from '@server/database/sqlite/business.schema';
 import { LOCAL_DRIZZLE_DATABASE } from '@server/database/sqlite/tokens';
+import { assertProductsNotLockedByStocktake } from '@server/database/sqlite/inventory-lock';
+import { hashRequestPayload, validateIdempotencyKey } from '@server/database/sqlite/request-idempotency';
 import type { CreateOutboundRequest, OutboundItem, OutboundListParams, OutboundListResponse, OutboundRecord as IOutboundRecord, UpdateOutboundRequest } from '@shared/api.interface';
 import { inventoryColumns, OutboundTypeMap } from '@shared/api.interface';
 import { OrderNumberService } from '../order-number/order-number.service';
@@ -27,17 +29,31 @@ export class OutboundService {
     if (data.items.some((item) => !Number.isSafeInteger(item.quantity) || item.quantity <= 0)) {
       throw new BadRequestException('每项出库数量必须是正整数');
     }
+    if (new Set(data.items.map((item) => item.productId)).size !== data.items.length) {
+      throw new BadRequestException('同一商品请合并为一条出库明细');
+    }
+    const idempotencyKey = validateIdempotencyKey(data.idempotencyKey);
+    const requestHash = idempotencyKey ? hashRequestPayload({
+      items: data.items, operator: data.operator, warehouse: data.warehouse, remark: data.remark,
+      outType: type, sourceWarehouse: data.sourceWarehouse, attachments: data.attachments || [],
+    }) : undefined;
     const recordId = randomUUID();
-    const orderNo = await this.orderNumberService.generateOrderNumber('outbound', recordId);
     const result = this.db.transaction((tx) => {
       const ids = [...new Set(data.items.map((item) => item.productId))];
+      if (idempotencyKey) {
+        const [existing] = tx.select().from(outboundRecord).where(eq(outboundRecord.idempotencyKey, idempotencyKey)).all();
+        if (existing) {
+          if (existing.requestHash !== requestHash) throw new ConflictException('幂等键已用于不同的出库请求');
+          const items = (existing.items || []) as OutboundItem[];
+          const existingProducts = tx.select().from(product).where(inArray(product.id, [...new Set(items.map((item) => item.productId))])).all();
+          return { record: existing, items, productMap: new Map(existingProducts.map((item) => [item.id, item])), totalQuantity: items.reduce((sum, item) => sum + item.quantity, 0) };
+        }
+      }
+      assertProductsNotLockedByStocktake(tx, ids);
       const products = tx.select().from(product).where(inArray(product.id, ids)).all();
       const productMap = new Map(products.map((item) => [item.id, item]));
       if (productMap.size !== ids.length) throw new NotFoundException('部分商品不存在');
-      const locked = tx.select({ productId: stocktakeItem.productId }).from(stocktakeItem)
-        .innerJoin(stocktakeOrder, eq(stocktakeItem.stocktakeId, stocktakeOrder.id))
-        .where(and(inArray(stocktakeItem.productId, ids), eq(stocktakeOrder.status, 'counting'))).all();
-      if (locked.length) throw new ConflictException('商品正在盘点中，盘点完成前不能出库');
+      const orderNo = this.orderNumberService.generateOrderNumberInTransaction(tx, 'outbound', recordId);
 
       const now = new Date().toISOString();
       const today = now.slice(0, 10).replaceAll('-', '');
@@ -66,6 +82,7 @@ export class OutboundService {
         warehouse: data.warehouse, remark: data.remark, orderNo, outType: type, outboundType: type,
         sourceWarehouse: data.sourceWarehouse || null, attachments: data.attachments || [], items,
         createdBy: userId, updatedBy: userId, createdAt: now, updatedAt: now,
+        idempotencyKey, requestHash,
       }).returning().all();
       this.refreshAlerts(tx, updatedProducts, now);
       return { record, items, productMap, totalQuantity: items.reduce((sum, item) => sum + item.quantity, 0) };
@@ -117,6 +134,8 @@ export class OutboundService {
       const [existing] = tx.select().from(outboundRecord).where(eq(outboundRecord.id, id)).all();
       if (!existing) throw new NotFoundException('出库记录不存在');
       const oldItems = (existing.items || []) as OutboundItem[];
+      assertProductsNotLockedByStocktake(tx, oldItems.map((item) => item.productId).length
+        ? oldItems.map((item) => item.productId) : [existing.productId]);
       if (data.quantity !== undefined && oldItems.length > 1) throw new BadRequestException('多商品单据暂不支持编辑数量，请删除后重新创建');
       const first = oldItems[0] || { productId: existing.productId, quantity: existing.quantity };
       const nextQuantity = data.quantity ?? first.quantity;
@@ -151,12 +170,14 @@ export class OutboundService {
       const [existing] = tx.select().from(outboundRecord).where(eq(outboundRecord.id, id)).all();
       if (!existing) throw new NotFoundException('出库记录不存在');
       const items = (existing.items || [{ productId: existing.productId, quantity: existing.quantity }]) as OutboundItem[];
+      assertProductsNotLockedByStocktake(tx, items.map((item) => item.productId));
       const now = new Date().toISOString();
       const updatedProducts: (typeof product.$inferSelect)[] = [];
       for (const item of items) {
         const [updated] = tx.update(product).set({ currentStock: sql`${product.currentStock} + ${item.quantity}`, updatedAt: now })
           .where(eq(product.id, item.productId)).returning().all();
-        if (updated) updatedProducts.push(updated);
+        if (!updated) throw new ConflictException(`商品 ${item.productId} 不存在，无法撤销出库单`);
+        updatedProducts.push(updated);
       }
       tx.delete(outboundRecord).where(eq(outboundRecord.id, id)).run();
       this.refreshAlerts(tx, updatedProducts, now);

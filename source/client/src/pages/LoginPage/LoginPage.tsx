@@ -15,7 +15,7 @@ const LoginPage: React.FC = () => {
   const [checkingSession, setCheckingSession] = useState(true);
 
   useEffect(() => {
-    axios.get<{ user: unknown }>('/api/local-auth/session')
+    axios.get<{ user: unknown }>('/api/local-auth/session', { withCredentials: true, headers: { 'Cache-Control': 'no-cache' } })
       .then(({ data }) => { if (data.user) window.location.replace(returnPath); })
       .catch(() => undefined)
       .finally(() => setCheckingSession(false));
@@ -25,7 +25,7 @@ const LoginPage: React.FC = () => {
     event.preventDefault(); setBusy(true); setError('');
     try {
       await axios.post('/api/local-auth/login', { account, password }, { withCredentials: true });
-      const { data } = await axios.get<{ user: unknown }>('/api/local-auth/session', { withCredentials: true });
+      const { data } = await axios.get<{ user: unknown }>('/api/local-auth/session', { withCredentials: true, headers: { 'Cache-Control': 'no-cache' } });
       if (!data.user) {
         setError('登录请求成功，但本机登录会话没有建立。请刷新页面后重试。');
         return;

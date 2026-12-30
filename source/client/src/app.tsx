@@ -23,7 +23,7 @@ const AuthenticatedLayout: React.FC = () => {
     let active = true;
     const check = async () => {
       try {
-        const result = await axios.get<{ user: unknown }>('/api/local-auth/session', { withCredentials: true });
+        const result = await axios.get<{ user: unknown }>('/api/local-auth/session', { withCredentials: true, headers: { 'Cache-Control': 'no-cache' } });
         const authenticated = Boolean(result.data.user);
         if (active) setState(authenticated ? 'allowed' : 'denied');
       } catch {

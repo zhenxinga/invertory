@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import * as sqliteSchema from '@server/database/sqlite/business.schema';
 import { alertRecord, inboundRecord, outboundRecord, product, stockAdjustment, stocktakeItem, systemConfig } from '@server/database/sqlite/business.schema';
 import { LOCAL_DRIZZLE_DATABASE } from '@server/database/sqlite/tokens';
+import { assertProductsNotLockedByStocktake } from '@server/database/sqlite/inventory-lock';
 import type {
   CreateProductRequest, Product, ProductListParams, ProductListResponse, ProductWarehouseStock,
   ProductWarehouseStockResponse, SellableDaysThresholdConfig, SellableStatus, UpdateProductRequest,
@@ -114,6 +115,7 @@ export class ProductService {
     const record = this.db.transaction((tx) => {
       const [existing] = tx.select().from(product).where(eq(product.id, id)).all();
       if (!existing) throw new NotFoundException('商品不存在');
+      if (data.currentStock !== undefined) assertProductsNotLockedByStocktake(tx, [id]);
       if (data.code && data.code !== existing.code) {
         const [duplicate] = tx.select({ id: product.id }).from(product).where(eq(product.code, data.code)).all();
         if (duplicate) throw new ConflictException('商品编码已存在');

@@ -17,6 +17,16 @@ SQLite 已接入 Nest 应用启动流程。`LocalSQLiteModule` 在启动时打�
 - 三节点 P2P 同步、节点身份配对、冲突解决、完整快照恢复和 Windows EXE 打包尚未完成。不能把当前本地 SQLite 版本描述为已完成这些能力。
 - `server/modules/maintenance/*.sql` 和 `server/database/migrations/20261225_stocktake_lifecycle_timestamps.sql` 是 PostgreSQL 遗留脚本，不由 SQLite 启动流程执行；不要在 SQLite 上运行它们。
 
+## 库存事务规则
+
+- 入库、出库和盘点写入使用 SQLite `BEGIN IMMEDIATE` 事务；库存条件更新、业务记录、订单号和告警变更一起提交或回滚。
+- 出库使用带库存下限条件的原子扣减；入库撤销也必须满足当前库存不低于撤销数量。
+- 同一张入/出库单不接受同一商品的重复明细；调用方应先合并数量。
+- 盘点商品从建单开始，直到审核完成或取消，禁止入库、出库、调整商品账面库存以及编辑/删除关联单据。审核会再次比较建单账面数量并用条件更新，防止覆盖意外并发变化。
+- 盘点审核、取消的重复请求按已完成/已取消结果返回，不会重复创建调整记录。
+- 入库/出库创建支持可选 `idempotencyKey`；重试必须复用同一个键，同键同内容返回原单，同键不同内容返回冲突。
+- `inventory-transactions.spec.ts` 使用真实 SQLite DDL 验证锁定、回滚、并发扣减、审核调整和告警更新。
+
 ## 验证命令
 
 在 `source/` 目录使用 Windows PowerShell：

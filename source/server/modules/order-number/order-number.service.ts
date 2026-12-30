@@ -16,22 +16,7 @@ export class OrderNumberService {
   /** Allocate a shared per-day inbound/outbound sequence under SQLite's write lock. */
   async generateOrderNumber(orderType: 'inbound' | 'outbound', referenceId: string): Promise<string> {
     try {
-      const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-      const orderNo = this.db.transaction((tx) => {
-        const rows = tx.select({ orderNo: orderNumber.orderNo })
-          .from(orderNumber)
-          .where(like(orderNumber.orderNo, `${datePrefix}%`))
-          .all();
-        const maxSequence = rows.reduce((max, row) => {
-          const suffix = Number.parseInt(row.orderNo.slice(8), 10);
-          return Number.isSafeInteger(suffix) ? Math.max(max, suffix) : max;
-        }, 0);
-        const nextSequence = maxSequence + 1;
-        if (nextSequence > 999_999_999) throw new Error('今日订单号已用完');
-        const nextOrderNo = `${datePrefix}${String(nextSequence).padStart(9, '0')}`;
-        tx.insert(orderNumber).values({ orderNo: nextOrderNo, orderType, referenceId }).run();
-        return nextOrderNo;
-      }, { behavior: 'immediate' });
+      const orderNo = this.db.transaction((tx) => this.generateOrderNumberInTransaction(tx, orderType, referenceId), { behavior: 'immediate' });
 
       this.logger.log(`生成订单号: ${orderNo}, 类型: ${orderType}`);
       return orderNo;
@@ -39,6 +24,28 @@ export class OrderNumberService {
       this.logger.error('生成订单号失败', error);
       throw error;
     }
+  }
+
+  /** Reserve an order number inside a caller's business transaction. */
+  generateOrderNumberInTransaction(
+    tx: Parameters<Parameters<BetterSQLite3Database<typeof sqliteSchema>['transaction']>[0]>[0],
+    orderType: 'inbound' | 'outbound',
+    referenceId: string,
+  ): string {
+    const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const rows = tx.select({ orderNo: orderNumber.orderNo })
+      .from(orderNumber)
+      .where(like(orderNumber.orderNo, `${datePrefix}%`))
+      .all();
+    const maxSequence = rows.reduce((max, row) => {
+      const suffix = Number.parseInt(row.orderNo.slice(8), 10);
+      return Number.isSafeInteger(suffix) ? Math.max(max, suffix) : max;
+    }, 0);
+    const nextSequence = maxSequence + 1;
+    if (nextSequence > 999_999_999) throw new Error('今日订单号已用完');
+    const nextOrderNo = `${datePrefix}${String(nextSequence).padStart(9, '0')}`;
+    tx.insert(orderNumber).values({ orderNo: nextOrderNo, orderType, referenceId }).run();
+    return nextOrderNo;
   }
 
   /** Preview the next shared daily sequence without reserving it. */

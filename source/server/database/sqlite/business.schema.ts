@@ -1,8 +1,6 @@
 /**
- * SQLite business schema, maintained separately from the generated PostgreSQL
- * schema. Dates and structured PostgreSQL values are stored as ISO TEXT/JSON.
- * This first migration slice covers core inventory entities; remaining tables
- * are added in follow-up slices before any service is switched to SQLite.
+ * SQLite business schema, maintained separately from the retained PostgreSQL
+ * reference schema. Dates and structured values are stored as ISO TEXT/JSON.
  */
 import { randomUUID } from 'node:crypto';
 import { check, index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
@@ -57,6 +55,7 @@ export const inboundRecord = sqliteTable('inbound_record', {
   orderNo: text('order_no'),
   items: json<import('../../../shared/api.interface').InboundItem[]>('items').default([]),
   inType: text('in_type').default('tear_order'),
+  idempotencyKey: text('idempotency_key'), requestHash: text('request_hash'),
   createdAt: timestamp('_created_at'),
   createdBy: userId('_created_by'),
   updatedAt: timestamp('_updated_at'),
@@ -76,6 +75,7 @@ export const outboundRecord = sqliteTable('outbound_record', {
   outboundType: text('outbound_type').default('requisition'),
   outType: text('out_type').default('requisition'),
   sourceWarehouse: text('source_warehouse'),
+  idempotencyKey: text('idempotency_key'), requestHash: text('request_hash'),
   createdAt: timestamp('_created_at'),
   createdBy: userId('_created_by'),
   updatedAt: timestamp('_updated_at'),
@@ -154,19 +154,15 @@ export const stocktakeOrder = sqliteTable('stocktake_order', {
   id: text('id').primaryKey().$defaultFn(randomUUID), orderNo: text('order_no').notNull(), warehouse: text('warehouse'), status: text('status').notNull().default('draft'), remark: text('remark'),
   createdBy: text('_created_by'), operatorId: text('operator_id'), reviewerId: text('reviewer_id'), reviewedBy: text('reviewed_by'), reviewedAt: text('reviewed_at'), submittedAt: text('submitted_at'), approvedAt: text('approved_at'),
   createdAt: timestamp('_created_at'), updatedAt: timestamp('_updated_at'),
-});
+}, (t) => [index('idx_stocktake_order_status').on(t.status)]);
 
 export const stocktakeItem = sqliteTable('stocktake_item', {
   id: text('id').primaryKey().$defaultFn(randomUUID), stocktakeId: text('stocktake_id').notNull().references(() => stocktakeOrder.id), productId: text('product_id').notNull().references(() => product.id),
   productName: text('product_name'), productCode: text('product_code'), bookQuantity: integer('book_quantity').notNull(), actualQuantity: integer('actual_quantity'), differenceQuantity: integer('difference_quantity'), reason: text('reason'),
   createdAt: timestamp('_created_at'), updatedAt: timestamp('_updated_at'),
-});
+}, (t) => [index('idx_stocktake_item_product_order').on(t.productId, t.stocktakeId)]);
 
 export const stockAdjustment = sqliteTable('stock_adjustment', {
   id: text('id').primaryKey().$defaultFn(randomUUID), stocktakeId: text('stocktake_id').notNull().references(() => stocktakeOrder.id), productId: text('product_id').notNull().references(() => product.id),
   warehouse: text('warehouse'), beforeQuantity: integer('before_quantity').notNull(), adjustmentQuantity: integer('adjustment_quantity').notNull(), afterQuantity: integer('after_quantity').notNull(), reason: text('reason'), createdBy: text('_created_by'), createdAt: timestamp('_created_at'),
-});
-
-export const zzProbe = sqliteTable('zz_probe', {
-  x: integer('x'), createdAt: timestamp('_created_at'), createdBy: text('_created_by'), updatedAt: timestamp('_updated_at'), updatedBy: text('_updated_by'),
-});
+}, (t) => [index('idx_stock_adjustment_order_product').on(t.stocktakeId, t.productId)]);

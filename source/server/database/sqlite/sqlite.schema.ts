@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import { hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
 
-/** Infrastructure tables only. Business tables must be ported from schema.ts separately. */
+/** Initialize SQLite sync/audit infrastructure; business tables use versioned SQL migrations. */
 const BUSINESS_SQL = `
 CREATE TABLE IF NOT EXISTS local_node_identity (
   node_id TEXT PRIMARY KEY,

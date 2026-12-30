@@ -3,7 +3,6 @@
 - source/shared/：前后端共用代码
 - source/package.json、source/package-lock.json：依赖和版本信息
 - source 下的配置文件，例如 tsconfig*.json、nest-cli.json、rspack.config.js、vite.config.*、tailwind.config.*
-- mock-data/：如果需要分析项目提供的示例数据
 通常可以排除：
 - source/node_modules/
 - source/dist/：构建输出；只有要分析打包结果时才需要
