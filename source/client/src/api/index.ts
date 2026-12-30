@@ -1,5 +1,16 @@
 import { logger } from '@lark-apaas/client-toolkit/logger';
 import { axiosForBackend } from '@lark-apaas/client-toolkit/utils/getAxiosForBackend';
+import type { AxiosRequestConfig } from 'axios';
+
+async function backendRequest(config: AxiosRequestConfig) {
+  try { return await axiosForBackend(config); }
+  catch (error) {
+    const status = (error as { response?: { status?: number } })?.response?.status;
+    const url = (config as { url?: string })?.url || '';
+    if (status === 401 && !url.includes('/api/local-auth/')) window.dispatchEvent(new CustomEvent('local-auth-required', { detail: { url } }));
+    throw error;
+  }
+}
 
 function extractApiError(error: unknown): string {
   const e = error as any;
@@ -72,7 +83,7 @@ import type {
 
 export async function getProducts(params: ProductListParams): Promise<ProductListResponse> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/products',
       method: 'GET',
       params,
@@ -86,21 +97,21 @@ export async function getProducts(params: ProductListParams): Promise<ProductLis
 
 export interface StocktakeItem { id: string; productId: string; productName?: string; productCode?: string; bookQuantity: number; actualQuantity?: number | null; differenceQuantity?: number | null; reason?: string | null; }
 export interface Stocktake { id: string; orderNo: string; warehouse?: string | null; status: string; remark?: string | null; createdBy?: string | null; operatorId?: string | null; reviewerId?: string | null; items?: StocktakeItem[]; createdAt?: string; submittedAt?: string | null; approvedAt?: string | null; reviewedAt?: string | null; }
-export async function getStocktakes(): Promise<Stocktake[]> { return assertSuccess(await axiosForBackend({ url: '/api/stocktakes', method: 'GET' })); }
-export async function getStocktake(id: string): Promise<Stocktake> { return assertSuccess(await axiosForBackend({ url: `/api/stocktakes/${id}`, method: 'GET' })); }
-export async function createStocktake(data: { warehouse?: string; remark?: string; operatorId?: string; reviewerId?: string }): Promise<Stocktake> { return assertSuccess(await axiosForBackend({ url: '/api/stocktakes', method: 'POST', data })); }
-export async function updateStocktakeItem(id: string, itemId: string, data: { actualQuantity: number; reason?: string }): Promise<StocktakeItem> { return assertSuccess(await axiosForBackend({ url: `/api/stocktakes/${id}/items/${itemId}`, method: 'PATCH', data })); }
-export async function approveStocktake(id: string): Promise<Stocktake> { return assertSuccess(await axiosForBackend({ url: `/api/stocktakes/${id}/approve`, method: 'POST' })); }
-export async function submitStocktake(id: string): Promise<Stocktake> { return assertSuccess(await axiosForBackend({ url: `/api/stocktakes/${id}/submit`, method: 'POST' })); }
-export async function confirmStocktake(id: string): Promise<Stocktake> { return assertSuccess(await axiosForBackend({ url: `/api/stocktakes/${id}/confirm`, method: 'POST' })); }
-export async function cancelStocktake(id: string): Promise<Stocktake> { return assertSuccess(await axiosForBackend({ url: `/api/stocktakes/${id}/cancel`, method: 'POST' })); }
+export async function getStocktakes(): Promise<Stocktake[]> { return assertSuccess(await backendRequest({ url: '/api/stocktakes', method: 'GET' })); }
+export async function getStocktake(id: string): Promise<Stocktake> { return assertSuccess(await backendRequest({ url: `/api/stocktakes/${id}`, method: 'GET' })); }
+export async function createStocktake(data: { warehouse?: string; remark?: string; operatorId?: string; reviewerId?: string }): Promise<Stocktake> { return assertSuccess(await backendRequest({ url: '/api/stocktakes', method: 'POST', data })); }
+export async function updateStocktakeItem(id: string, itemId: string, data: { actualQuantity: number; reason?: string }): Promise<StocktakeItem> { return assertSuccess(await backendRequest({ url: `/api/stocktakes/${id}/items/${itemId}`, method: 'PATCH', data })); }
+export async function approveStocktake(id: string): Promise<Stocktake> { return assertSuccess(await backendRequest({ url: `/api/stocktakes/${id}/approve`, method: 'POST' })); }
+export async function submitStocktake(id: string): Promise<Stocktake> { return assertSuccess(await backendRequest({ url: `/api/stocktakes/${id}/submit`, method: 'POST' })); }
+export async function confirmStocktake(id: string): Promise<Stocktake> { return assertSuccess(await backendRequest({ url: `/api/stocktakes/${id}/confirm`, method: 'POST' })); }
+export async function cancelStocktake(id: string): Promise<Stocktake> { return assertSuccess(await backendRequest({ url: `/api/stocktakes/${id}/cancel`, method: 'POST' })); }
 
 export interface InventorySummaryItem { skuCode?: string; productName: string; totalCount: number; availableCount: number; safetyStock: number; shortage: number; alertStatus: 'normal' | 'low_stock' | 'out_of_stock'; productIds: string[]; }
-export async function getInventorySummary(): Promise<InventorySummaryItem[]> { return assertSuccess(await axiosForBackend({ url: '/api/alerts/inventory-summary', method: 'GET' })); }
+export async function getInventorySummary(): Promise<InventorySummaryItem[]> { return assertSuccess(await backendRequest({ url: '/api/alerts/inventory-summary', method: 'GET' })); }
 
 export async function getProduct(id: string): Promise<Product> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: `/api/products/${id}`,
       method: 'GET',
     });
@@ -113,7 +124,7 @@ export async function getProduct(id: string): Promise<Product> {
 
 export async function createProduct(data: CreateProductRequest): Promise<Product> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/products',
       method: 'POST',
       data,
@@ -127,7 +138,7 @@ export async function createProduct(data: CreateProductRequest): Promise<Product
 
 export async function updateProduct(id: string, data: UpdateProductRequest): Promise<Product> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: `/api/products/${id}`,
       method: 'PATCH',
       data,
@@ -141,7 +152,7 @@ export async function updateProduct(id: string, data: UpdateProductRequest): Pro
 
 export async function deleteProduct(id: string): Promise<void> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: `/api/products/${id}`,
       method: 'DELETE',
     });
@@ -154,7 +165,7 @@ export async function deleteProduct(id: string): Promise<void> {
 
 export async function deleteProducts(ids: string[]): Promise<{ deleted: string[]; failed: { id: string; reason: string }[] }> {
   try {
-    const response = await axiosForBackend({ url: '/api/products/batch-delete', method: 'POST', data: { ids } });
+    const response = await backendRequest({ url: '/api/products/batch-delete', method: 'POST', data: { ids } });
     return assertSuccess(response);
   } catch (error) {
     logger.error('批量删除货品失败', error);
@@ -164,7 +175,7 @@ export async function deleteProducts(ids: string[]): Promise<{ deleted: string[]
 
 export async function getProductWarehouseStock(productId: string): Promise<ProductWarehouseStockResponse> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: `/api/products/${productId}/warehouse-stock`,
       method: 'GET',
     });
@@ -179,7 +190,7 @@ export async function getProductWarehouseStock(productId: string): Promise<Produ
 
 export async function getInbounds(params: InboundListParams): Promise<InboundListResponse> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/inbounds',
       method: 'GET',
       params,
@@ -193,7 +204,7 @@ export async function getInbounds(params: InboundListParams): Promise<InboundLis
 
 export async function getInbound(id: string): Promise<InboundRecord> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: `/api/inbounds/${id}`,
       method: 'GET',
     });
@@ -206,7 +217,7 @@ export async function getInbound(id: string): Promise<InboundRecord> {
 
 export async function createInbound(data: CreateInboundRequest): Promise<InboundRecord> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/inbounds',
       method: 'POST',
       data,
@@ -220,7 +231,7 @@ export async function createInbound(data: CreateInboundRequest): Promise<Inbound
 
 export async function updateInbound(id: string, data: UpdateInboundRequest): Promise<InboundRecord> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: `/api/inbounds/${id}`,
       method: 'PATCH',
       data,
@@ -234,7 +245,7 @@ export async function updateInbound(id: string, data: UpdateInboundRequest): Pro
 
 export async function deleteInbound(id: string): Promise<void> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: `/api/inbounds/${id}`,
       method: 'DELETE',
     });
@@ -249,7 +260,7 @@ export async function deleteInbound(id: string): Promise<void> {
 
 export async function getOutbounds(params: OutboundListParams): Promise<OutboundListResponse> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/outbounds',
       method: 'GET',
       params,
@@ -263,7 +274,7 @@ export async function getOutbounds(params: OutboundListParams): Promise<Outbound
 
 export async function getOutbound(id: string): Promise<OutboundRecord> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: `/api/outbounds/${id}`,
       method: 'GET',
     });
@@ -276,7 +287,7 @@ export async function getOutbound(id: string): Promise<OutboundRecord> {
 
 export async function createOutbound(data: CreateOutboundRequest): Promise<OutboundRecord> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/outbounds',
       method: 'POST',
       data,
@@ -290,7 +301,7 @@ export async function createOutbound(data: CreateOutboundRequest): Promise<Outbo
 
 export async function updateOutbound(id: string, data: UpdateOutboundRequest): Promise<OutboundRecord> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: `/api/outbounds/${id}`,
       method: 'PATCH',
       data,
@@ -304,7 +315,7 @@ export async function updateOutbound(id: string, data: UpdateOutboundRequest): P
 
 export async function deleteOutbound(id: string): Promise<void> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: `/api/outbounds/${id}`,
       method: 'DELETE',
     });
@@ -319,7 +330,7 @@ export async function deleteOutbound(id: string): Promise<void> {
 
 export async function getSignedUrl(bucketId: string, filePath: string, expires?: number): Promise<GetSignedUrlResponse> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/file/signed-url',
       method: 'GET',
       params: { bucketId, filePath, expires },
@@ -335,7 +346,7 @@ export async function getSignedUrl(bucketId: string, filePath: string, expires?:
 
 export async function getDashboardStatistics(): Promise<DashboardStatistics> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/dashboard/statistics',
       method: 'GET',
     });
@@ -354,7 +365,7 @@ export async function getDashboardAlerts(): Promise<AlertRecord[]> {
 
 export async function syncAlerts(): Promise<{ success: boolean; message: string }> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/alerts/sync',
       method: 'POST',
     });
@@ -367,7 +378,7 @@ export async function syncAlerts(): Promise<{ success: boolean; message: string 
 
 export async function getAlerts(params: AlertListParams): Promise<AlertListResponse> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/alerts',
       method: 'GET',
       params,
@@ -381,7 +392,7 @@ export async function getAlerts(params: AlertListParams): Promise<AlertListRespo
 
 export async function handleAlert(id: string, data: HandleAlertRequest): Promise<AlertItem> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: `/api/alerts/${id}/handle`,
       method: 'PATCH',
       data,
@@ -395,7 +406,7 @@ export async function handleAlert(id: string, data: HandleAlertRequest): Promise
 
 export async function markAlertAsRead(id: string): Promise<AlertItem> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: `/api/alerts/${id}/read`,
       method: 'PATCH',
     });
@@ -408,7 +419,7 @@ export async function markAlertAsRead(id: string): Promise<AlertItem> {
 
 export async function getAlertStatistics(): Promise<AlertStatistics> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/alerts/statistics',
       method: 'GET',
     });
@@ -421,7 +432,7 @@ export async function getAlertStatistics(): Promise<AlertStatistics> {
 
 export async function getHighFrequencyAlertProducts(): Promise<HighFrequencyAlertProduct[]> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/alerts/high-frequency',
       method: 'GET',
     });
@@ -436,7 +447,7 @@ export async function getHighFrequencyAlertProducts(): Promise<HighFrequencyAler
 
 export async function getEmailConfig(): Promise<EmailConfig | null> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/email/config',
       method: 'GET',
     });
@@ -449,7 +460,7 @@ export async function getEmailConfig(): Promise<EmailConfig | null> {
 
 export async function createEmailConfig(data: CreateEmailConfigRequest): Promise<EmailConfig> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/email/config',
       method: 'POST',
       data,
@@ -463,7 +474,7 @@ export async function createEmailConfig(data: CreateEmailConfigRequest): Promise
 
 export async function updateEmailConfig(data: UpdateEmailConfigRequest): Promise<EmailConfig> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/email/config',
       method: 'PATCH',
       data,
@@ -477,7 +488,7 @@ export async function updateEmailConfig(data: UpdateEmailConfigRequest): Promise
 
 export async function testEmailConfig(): Promise<EmailTestResult> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/email/config/test',
       method: 'POST',
     });
@@ -490,7 +501,7 @@ export async function testEmailConfig(): Promise<EmailTestResult> {
 
 export async function sendEmail(data: SendEmailRequest): Promise<void> {
   try {
-    await axiosForBackend({
+    await backendRequest({
       url: '/api/email/send',
       method: 'POST',
       data,
@@ -505,7 +516,7 @@ export async function sendEmail(data: SendEmailRequest): Promise<void> {
 
 export async function getAnalytics(params?: AnalyticsParams): Promise<AnalyticsData> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/analytics',
       method: 'GET',
       params,
@@ -521,7 +532,7 @@ export async function getAnalytics(params?: AnalyticsParams): Promise<AnalyticsD
 
 export async function getWarehouses(params: WarehouseListParams): Promise<PaginatedResponse<Warehouse>> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/warehouses',
       method: 'GET',
       params,
@@ -534,13 +545,13 @@ export async function getWarehouses(params: WarehouseListParams): Promise<Pagina
 }
 
 export async function getWarehouseAreas(): Promise<string[]> {
-  const response = await axiosForBackend({ url: '/api/warehouses/list/areas', method: 'GET' });
+  const response = await backendRequest({ url: '/api/warehouses/list/areas', method: 'GET' });
   return assertSuccess(response);
 }
 
 export async function getWarehouse(id: string): Promise<Warehouse> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: `/api/warehouses/${id}`,
       method: 'GET',
     });
@@ -553,7 +564,7 @@ export async function getWarehouse(id: string): Promise<Warehouse> {
 
 export async function createWarehouse(data: CreateWarehouseRequest): Promise<Warehouse> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/warehouses',
       method: 'POST',
       data,
@@ -567,7 +578,7 @@ export async function createWarehouse(data: CreateWarehouseRequest): Promise<War
 
 export async function updateWarehouse(id: string, data: UpdateWarehouseRequest): Promise<Warehouse> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: `/api/warehouses/${id}`,
       method: 'PATCH',
       data,
@@ -581,7 +592,7 @@ export async function updateWarehouse(id: string, data: UpdateWarehouseRequest):
 
 export async function deleteWarehouse(id: string): Promise<void> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: `/api/warehouses/${id}`,
       method: 'DELETE',
     });
@@ -596,7 +607,7 @@ export async function deleteWarehouse(id: string): Promise<void> {
 
 export async function getNotificationSettings(): Promise<NotificationSettings | null> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/notifications/settings',
       method: 'GET',
     });
@@ -609,7 +620,7 @@ export async function getNotificationSettings(): Promise<NotificationSettings | 
 
 export async function updateNotificationSettings(data: UpdateNotificationSettingsRequest): Promise<NotificationSettings> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/notifications/settings',
       method: 'POST',
       data,
@@ -623,7 +634,7 @@ export async function updateNotificationSettings(data: UpdateNotificationSetting
 
 export async function migrateLocalStorage(data: MigrateLocalStorageRequest): Promise<void> {
   try {
-    await axiosForBackend({
+    await backendRequest({
       url: '/api/notifications/migrate',
       method: 'POST',
       data,
@@ -638,7 +649,7 @@ export async function migrateLocalStorage(data: MigrateLocalStorageRequest): Pro
 
  export async function getTOSConfig(): Promise<TOSConfigDB | null> {
    try {
-     const response = await axiosForBackend({
+     const response = await backendRequest({
        url: '/api/file/config/tos',
        method: 'GET',
      });
@@ -651,7 +662,7 @@ export async function migrateLocalStorage(data: MigrateLocalStorageRequest): Pro
 
  export async function saveTOSConfig(data: UpdateTOSConfigRequest): Promise<TOSConfigDB> {
    try {
-     const response = await axiosForBackend({
+     const response = await backendRequest({
        url: '/api/file/config/tos',
        method: 'POST',
        data,
@@ -665,7 +676,7 @@ export async function migrateLocalStorage(data: MigrateLocalStorageRequest): Pro
 
  export async function migrateTOSConfig(data: MigrateTOSConfigRequest): Promise<void> {
    try {
-     await axiosForBackend({
+     await backendRequest({
        url: '/api/file/config/tos/migrate',
        method: 'POST',
        data,
@@ -680,7 +691,7 @@ export async function migrateLocalStorage(data: MigrateLocalStorageRequest): Pro
 
 export async function getThresholdConfig(): Promise<SellableDaysThresholdConfig> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/system-config/threshold',
       method: 'GET',
     });
@@ -693,7 +704,7 @@ export async function getThresholdConfig(): Promise<SellableDaysThresholdConfig>
 
 export async function updateThresholdConfig(data: UpdateThresholdConfigRequest): Promise<SellableDaysThresholdConfig> {
   try {
-    const response = await axiosForBackend({
+    const response = await backendRequest({
       url: '/api/system-config/threshold',
       method: 'POST',
       data,

@@ -32,9 +32,10 @@ export class OutboundController {
     @Body() data: CreateOutboundRequest,
   ) {
     const { userId } = req.userContext;
-    return this.outboundService.create(data, userId);
+    return this.outboundService.create({ ...data, operator: req.userContext.userName }, userId);
   }
 
+  @CanRole(['role_operator', 'role_admin'])
   @NeedLogin()
   @Get()
   async findAll(
@@ -60,12 +61,14 @@ export class OutboundController {
     return this.outboundService.findAll(params);
   }
 
+  @CanRole(['role_operator', 'role_admin'])
   @NeedLogin()
   @Get(':id')
   async findOne(@Param('id') id: string) {
     return this.outboundService.findOne(id);
   }
 
+  @CanRole(['role_operator', 'role_admin'])
   @NeedLogin()
   @Patch(':id')
   async update(
@@ -74,9 +77,10 @@ export class OutboundController {
     @Body() data: UpdateOutboundRequest,
   ) {
     const { userId } = req.userContext;
-    return this.outboundService.update(id, data, userId);
+    return this.outboundService.update(id, { ...data, operator: req.userContext.userName }, userId);
   }
 
+  @CanRole(['role_admin'])
   @NeedLogin()
   @Delete(':id')
   async remove(@Param('id') id: string) {

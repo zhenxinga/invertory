@@ -5,7 +5,7 @@ import {
   Body,
   Req,
 } from '@nestjs/common';
-import { NeedLogin } from '../../auth/local-auth.decorators';
+import { NeedLogin, CanRole } from '../../auth/local-auth.decorators';
 import type { Request } from 'express';
 import { NotificationService } from './notification.service';
 import type {
@@ -17,6 +17,7 @@ import type {
 export class NotificationController {
   constructor(private readonly notificationService: NotificationService) {}
 
+  @CanRole(['role_admin'])
   @NeedLogin()
   @Get('settings')
   async getSettings(@Req() req: Request) {
@@ -25,6 +26,7 @@ export class NotificationController {
     return settings;
   }
 
+  @CanRole(['role_admin'])
   @NeedLogin()
   @Post('settings')
   async updateSettings(
@@ -35,6 +37,7 @@ export class NotificationController {
     return this.notificationService.updateSettings(userId, data);
   }
 
+  @CanRole(['role_admin'])
   @NeedLogin()
   @Post('migrate')
   async migrateLocalStorage(

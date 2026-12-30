@@ -76,6 +76,7 @@ describe('SQLite inventory transaction rules', () => {
       '0004_inventory_transaction_indexes.sql',
       '0005_movement_idempotency.sql',
       '0006_remove_schema_probe.sql',
+      '0007_local_auth_users.sql',
     ]);
     expect(applied.every((row) => row.hash_length === 64)).toBe(true);
   });

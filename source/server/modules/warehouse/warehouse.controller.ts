@@ -35,7 +35,6 @@ export class WarehouseController {
     return this.warehouseService.create(data, userId);
   }
 
-  @NeedLogin()
   @Get()
   async findAll(
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
@@ -50,19 +49,16 @@ export class WarehouseController {
     return this.warehouseService.findAll(params);
   }
 
-  @NeedLogin()
   @Get('list/all')
   async findAllList() {
     return this.warehouseService.findAllList();
   }
 
-  @NeedLogin()
   @Get('list/areas')
   async findAreaNames() {
     return this.warehouseService.findAreaNames();
   }
 
-  @NeedLogin()
   @Get(':id')
   async findOne(@Param('id') id: string) {
     return this.warehouseService.findOne(id);

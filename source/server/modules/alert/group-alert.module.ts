@@ -129,7 +129,7 @@ class GroupAlertController {
   constructor(private readonly service: GroupAlertService) {}
   @Get() list() { return this.service.snapshot(); }
   @Put('rules') @CanRole(['role_admin']) save(@Body() body: any) { return this.service.save(body); }
-  @Patch(':id/read') read(@Param('id') id: string) { return this.service.snapshot({ read: id }); }
+  @Patch(':id/read') @CanRole(['role_operator', 'role_admin']) read(@Param('id') id: string) { return this.service.snapshot({ read: id }); }
 }
 
 @Module({ controllers: [GroupAlertController], providers: [GroupAlertService] })

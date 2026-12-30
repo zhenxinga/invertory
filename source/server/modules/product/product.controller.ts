@@ -38,7 +38,6 @@ export class ProductController {
     return this.productService.create(data, userId);
   }
 
-  @NeedLogin()
   @Get()
   async findAll(
     @Req() req: Request,
@@ -62,7 +61,6 @@ export class ProductController {
     return this.productService.findAll(params);
   }
 
-  @NeedLogin()
   @Get(':id')
   async findOne(
     @Param('id') id: string,
@@ -97,7 +95,6 @@ export class ProductController {
     return { success: true };
   }
 
-  @NeedLogin()
   @Get(':id/warehouse-stock')
   async getWarehouseStock(
     @Param('id') id: string,

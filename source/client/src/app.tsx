@@ -1,6 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Route, Routes, Navigate, useLocation } from 'react-router-dom';
-import axios from 'axios';
+import React from 'react';
+import { Route, Routes } from 'react-router-dom';
 
 import Layout from './components/Layout';
 import NotFound from './pages/NotFound/NotFound';
@@ -16,33 +15,11 @@ import ThresholdConfigPage from './pages/SettingsPage/ThresholdConfigPage/Thresh
 import StocktakePage from './pages/StocktakePage/StocktakePage';
 import LoginPage from './pages/LoginPage/LoginPage';
 
-const AuthenticatedLayout: React.FC = () => {
-  const location = useLocation();
-  const [state, setState] = useState<'checking' | 'allowed' | 'denied'>('checking');
-  useEffect(() => {
-    let active = true;
-    const check = async () => {
-      try {
-        const result = await axios.get<{ user: unknown }>('/api/local-auth/session', { withCredentials: true, headers: { 'Cache-Control': 'no-cache' } });
-        const authenticated = Boolean(result.data.user);
-        if (active) setState(authenticated ? 'allowed' : 'denied');
-      } catch {
-        if (active) setState('denied');
-      }
-    };
-    void check();
-    return () => { active = false; };
-  }, [location.pathname]);
-  if (state === 'checking') return <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">正在验证登录状态…</div>;
-  if (state === 'denied') return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
-  return <Layout />;
-};
-
 const RoutesComponent = () => {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route element={<AuthenticatedLayout />}>
+      <Route element={<Layout />}>
         <Route index element={<DashboardPage />} />
         <Route path="/products" element={<ProductsPage />} />
         <Route path="/products/:id" element={<ProductDetailPage />} />

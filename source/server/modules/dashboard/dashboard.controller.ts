@@ -6,13 +6,11 @@ import { DashboardService } from './dashboard.service';
 export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
-  @NeedLogin()
   @Get('statistics')
   async getStatistics() {
     return this.dashboardService.getStatistics();
   }
 
-  @NeedLogin()
   @Get('alerts')
   async getAlerts() {
     return this.dashboardService.getAlerts();
