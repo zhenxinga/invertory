@@ -294,7 +294,8 @@ export interface OutboundDetailResponse extends OutboundRecord {
 // ==================== 预警中心 ====================
 
 /** 预警类型 */
-export type AlertType = 'out_of_stock' | 'low_stock' | 'outbound_error' | 'data_error';
+/** Values currently returned by inventory alerts, plus legacy UI categories. */
+export type AlertType = 'out_of_stock' | 'low_stock' | 'outbound_error' | 'data_error' | 'emergency' | 'overstock';
 
 /** 预警记录 */
 export interface AlertRecord {

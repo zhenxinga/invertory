@@ -1,9 +1,8 @@
 import { APP_FILTER } from '@nestjs/core';
-import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
-import { PlatformModule } from '@lark-apaas/fullstack-nestjs-core';
+import { Module } from '@nestjs/common';
 
 import { GlobalExceptionFilter } from './common/filters/exception.filter';
-import { DevRoleModule } from './modules/dev-role/dev-role.module';
+import { LocalAuthModule } from './auth/local-auth.module';
 import { ViewModule } from './modules/view/view.module';
 import { FileModule } from './modules/file/file.module';
 import { InboundModule } from './modules/inbound/inbound.module';
@@ -19,13 +18,12 @@ import { SystemConfigModule } from './modules/system_config/system_config.module
 import { NotificationModule } from './modules/notification/notification.module';
 import { StocktakeModule } from './modules/stocktake/stocktake.module';
 import { GroupAlertModule } from './modules/alert/group-alert.module';
+import { LocalSQLiteModule } from './database/sqlite/sqlite.module';
 
 @Module({
   imports: [
-    // ⚠️ DevRoleModule 必须在 PlatformModule 之前导入，确保守卫在 AuthZPaasGuard 之前执行
-    DevRoleModule,
-    // 平台 Module，提供平台能力
-    PlatformModule.forRoot(),
+    LocalAuthModule,
+    LocalSQLiteModule,
     // ====== @route-section: business-modules START ======
     // Place all business modules here.Do NOT add fallback modules here.
     OrderNumberModule,

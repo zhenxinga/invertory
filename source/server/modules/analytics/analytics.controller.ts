@@ -4,7 +4,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { NeedLogin, CanRole } from '@lark-apaas/fullstack-nestjs-core';
+import { NeedLogin, CanRole } from '../../auth/local-auth.decorators';
 import { AnalyticsService } from './analytics.service';
 import type { AnalyticsParams } from '@shared/api.interface';
 

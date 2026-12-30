@@ -71,8 +71,7 @@ import {
 
 import { cn } from '@/lib/utils';
 
-import { useCurrentUserProfile } from
-  '@lark-apaas/client-toolkit/hooks/useCurrentUserProfile';
+import { useLocalUserProfile } from '@/hooks/useLocalUserProfile';
 
 // 状态名称
 const labels: Record<string, string> = {
@@ -86,7 +85,7 @@ const labels: Record<string, string> = {
 
 export default function StocktakePage() {
 
-  const currentUser = useCurrentUserProfile();
+  const currentUser = useLocalUserProfile();
 
   // ==============================
   // 状态管理

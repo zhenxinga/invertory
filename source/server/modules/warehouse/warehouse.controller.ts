@@ -11,7 +11,7 @@ import {
   ParseIntPipe,
   DefaultValuePipe,
 } from '@nestjs/common';
-import { NeedLogin, CanRole } from '@lark-apaas/fullstack-nestjs-core';
+import { NeedLogin, CanRole } from '../../auth/local-auth.decorators';
 import type { Request } from 'express';
 import { WarehouseService } from './warehouse.service';
 import type {

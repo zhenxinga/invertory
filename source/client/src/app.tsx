@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Route, Routes, Navigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
-import { getDataloom } from '@lark-apaas/client-toolkit/dataloom';
 
 import Layout from './components/Layout';
 import NotFound from './pages/NotFound/NotFound';
@@ -17,8 +16,6 @@ import ThresholdConfigPage from './pages/SettingsPage/ThresholdConfigPage/Thresh
 import StocktakePage from './pages/StocktakePage/StocktakePage';
 import LoginPage from './pages/LoginPage/LoginPage';
 
-declare global { interface Window { __LOCAL_DEMO_AUTH__?: boolean } }
-
 const AuthenticatedLayout: React.FC = () => {
   const location = useLocation();
   const [state, setState] = useState<'checking' | 'allowed' | 'denied'>('checking');
@@ -26,15 +23,8 @@ const AuthenticatedLayout: React.FC = () => {
     let active = true;
     const check = async () => {
       try {
-        let authenticated = false;
-        if (window.__LOCAL_DEMO_AUTH__ === true) {
-          await axios.get('/api/local-auth/session');
-          authenticated = true;
-        } else {
-          const dataloom = await getDataloom();
-          const result = await dataloom.service.session.getUserInfo();
-          authenticated = Boolean(result.data?.user_info?.user_id);
-        }
+        const result = await axios.get<{ user: unknown }>('/api/local-auth/session', { withCredentials: true });
+        const authenticated = Boolean(result.data.user);
         if (active) setState(authenticated ? 'allowed' : 'denied');
       } catch {
         if (active) setState('denied');

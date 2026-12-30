@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { createReadStream } from 'fs';
-import { NeedLogin, CanRole } from '@lark-apaas/fullstack-nestjs-core';
+import { NeedLogin, CanRole } from '../../auth/local-auth.decorators';
 import { FileService, IFileUpload } from './file.service';
 import type { Response } from 'express';
 import type { GetSignedUrlRequest, GetSignedUrlResponse, UpdateTOSConfigRequest, MigrateTOSConfigRequest } from '@shared/api.interface';

@@ -18,7 +18,7 @@ import type {
   MigrateLocalStorageRequest,
 } from '@shared/api.interface';
 import type { Request } from 'express';
-import { NeedLogin, CanRole } from '@lark-apaas/fullstack-nestjs-core';
+import { NeedLogin, CanRole } from '../../auth/local-auth.decorators';
 
 @Controller('api/alerts')
 export class AlertController {

@@ -35,8 +35,8 @@ import {
   Warehouse,
   ClipboardCheck,
 } from 'lucide-react';
-import { useCurrentUserProfile } from '@lark-apaas/client-toolkit/hooks/useCurrentUserProfile';
-import { getDataloom } from '@lark-apaas/client-toolkit/dataloom';
+import axios from 'axios';
+import { useLocalUserProfile } from '@/hooks/useLocalUserProfile';
 
 const navItems = [
   { path: '/stocktake', label: '库存盘点', icon: ClipboardCheck },
@@ -56,16 +56,15 @@ const systemNavItems = [
 
 const LayoutContent = () => {
   const { pathname } = useLocation();
-  const userInfo = useCurrentUserProfile();
+  const userInfo = useLocalUserProfile();
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);
 
   const handleLogout = async () => {
-    const dataloom = await getDataloom();
-    await dataloom.service.session.signOut();
-    window.location.reload();
+    await axios.post('/api/local-auth/logout');
+    window.location.assign('/login');
   };
 
   return (

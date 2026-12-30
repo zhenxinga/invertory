@@ -1,456 +1,208 @@
-import { Injectable, Inject, Logger, NotFoundException } from '@nestjs/common';
-import { DRIZZLE_DATABASE, type PostgresJsDatabase } from '@lark-apaas/fullstack-nestjs-core';
-import { alertRecord, product } from '@server/database/schema';
-import { eq, desc, asc, and, sql, count, gte, inArray } from 'drizzle-orm';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import * as sqliteSchema from '@server/database/sqlite/business.schema';
+import { alertRecord, product } from '@server/database/sqlite/business.schema';
+import { LOCAL_DRIZZLE_DATABASE } from '@server/database/sqlite/tokens';
 import type {
-  AlertRecord,
-  AlertListParams,
-  AlertListResponse,
-  AlertStatistics,
-  HighFrequencyAlertProduct,
-  HandleAlertRequest,
-  AlertType,
-  UpdateAlertStatusRequest,
+  AlertListParams, AlertListResponse, AlertRecord, AlertStatistics, AlertType,
+  HandleAlertRequest, HighFrequencyAlertProduct, UpdateAlertStatusRequest,
 } from '@shared/api.interface';
 
 @Injectable()
 export class AlertService {
-  private readonly logger = new Logger(AlertService.name);
-
-  constructor(
-    @Inject(DRIZZLE_DATABASE) private readonly db: PostgresJsDatabase,
-  ) {}
+  constructor(@Inject(LOCAL_DRIZZLE_DATABASE) private readonly db: BetterSQLite3Database<typeof sqliteSchema>) {}
 
   async createFromProductStock(productId: string): Promise<AlertRecord | null> {
-    const [productData] = await this.db
-      .select()
-      .from(product)
-      .where(eq(product.id, productId));
-
-    if (!productData) {
-      return null;
+    const [item] = this.db.select().from(product).where(eq(product.id, productId)).all();
+    if (!item) return null;
+    const currentStock = item.currentStock ?? 0;
+    const safetyStock = item.safetyStock ?? 0;
+    if (currentStock >= safetyStock) return null;
+    const existing = this.db.select().from(alertRecord).where(and(
+      eq(alertRecord.productId, productId), inArray(alertRecord.alertType, ['emergency', 'low_stock', 'out_of_stock']), eq(alertRecord.isHandled, false),
+    )).orderBy(desc(alertRecord.createdAt)).all();
+    const now = new Date().toISOString();
+    const values = { productName: item.name, alertType: 'emergency', currentStock, safetyStock, shortAmount: safetyStock - currentStock, updatedAt: now } as const;
+    const [primary, ...duplicates] = existing;
+    let record: typeof alertRecord.$inferSelect;
+    if (primary) {
+      [record] = this.db.update(alertRecord).set(values).where(eq(alertRecord.id, primary.id)).returning().all();
+      for (const duplicate of duplicates) this.db.update(alertRecord).set({ isHandled: true, handledAt: now, updatedAt: now }).where(eq(alertRecord.id, duplicate.id)).run();
+    } else {
+      [record] = this.db.insert(alertRecord).values({ productId, ...values, createdAt: now }).returning().all();
     }
-
-    const currentStock = productData.currentStock || 0;
-    const safetyStock = productData.safetyStock || 0;
-    
-    if (currentStock > safetyStock) {
-      return null;
-    }
-
-    const existingAlerts = await this.db
-      .select()
-      .from(alertRecord)
-      .where(
-        and(
-          eq(alertRecord.productId, productId),
-          inArray(alertRecord.alertType, ['out_of_stock', 'low_stock']),
-          eq(alertRecord.isHandled, false),
-        ),
-      );
-
-    if (existingAlerts.length > 0) {
-      return this.mapToAlertRecord(existingAlerts[0]);
-    }
-
-    const [record] = await this.db
-      .insert(alertRecord)
-      .values({
-        productId: productData.id,
-        productName: productData.name,
-        alertType: currentStock === 0 ? 'out_of_stock' : 'low_stock',
-        currentStock: currentStock,
-        safetyStock: safetyStock,
-        shortAmount: safetyStock - currentStock,
-      })
-      .returning();
-
     return this.mapToAlertRecord(record);
   }
 
-  // 查询预警列表
   async findAll(params: AlertListParams): Promise<AlertListResponse> {
-    try {
-      const { page = 1, pageSize = 20, alertType, isHandled } = params;
-      const offset = (page - 1) * pageSize;
-
-      const conditions = [];
-      if (alertType) {
-        conditions.push(eq(alertRecord.alertType, alertType));
-      }
-      if (params.unreadOnly) {
-        conditions.push(eq(alertRecord.isRead, false));
-      }
-      if (isHandled !== undefined) {
-        conditions.push(eq(alertRecord.isHandled, isHandled));
-      }
-
-      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-
-      const [countResult] = await this.db
-        .select({ count: count() })
-        .from(alertRecord)
-        .where(whereClause || sql`TRUE`);
-
-      const query = whereClause
-        ? this.db.select().from(alertRecord).where(whereClause)
-        : this.db.select().from(alertRecord);
-
-      // 预警优先级以实时库存为准：库存越少，排名越靠前。
-      const records = await query
-        .orderBy(asc(alertRecord.currentStock), asc(alertRecord.createdAt))
-        .limit(pageSize)
-        .offset(offset);
-
-      const items = records.map(record => this.mapToAlertRecord(record));
-
-      return {
-        items,
-        total: Number(countResult.count),
-        page,
-        pageSize,
-      };
-    } catch (error) {
-      this.logger.error('获取预警列表失败', error);
-      throw error;
-    }
+    const { page = 1, pageSize = 20, alertType, isHandled, isRead, unreadOnly, startDate, endDate } = params;
+    let records = this.db.select().from(alertRecord).all().filter((record) => {
+      if (alertType && record.alertType !== alertType) return false;
+      if (isHandled !== undefined && record.isHandled !== isHandled) return false;
+      if (isRead !== undefined && record.isRead !== isRead) return false;
+      if (unreadOnly && record.isRead) return false;
+      if (startDate && record.createdAt < new Date(startDate).toISOString()) return false;
+      if (endDate && record.createdAt > new Date(endDate).toISOString()) return false;
+      return true;
+    });
+    records.sort((a, b) => (a.currentStock ?? 0) - (b.currentStock ?? 0) || a.createdAt.localeCompare(b.createdAt));
+    const total = records.length;
+    records = records.slice((page - 1) * pageSize, page * pageSize);
+    return { items: records.map((record) => this.mapToAlertRecord(record)), total, page, pageSize };
   }
 
   async findOne(id: string): Promise<AlertRecord> {
-    try {
-      const [record] = await this.db
-        .select()
-        .from(alertRecord)
-        .where(eq(alertRecord.id, id));
-
-      if (!record) {
-        throw new NotFoundException('预警记录不存在');
-      }
-
-      return this.mapToAlertRecord(record);
-    } catch (error) {
-      this.logger.error('获取预警详情失败', error);
-      throw error;
-    }
+    const [record] = this.db.select().from(alertRecord).where(eq(alertRecord.id, id)).all();
+    if (!record) throw new NotFoundException('预警记录不存在');
+    return this.mapToAlertRecord(record);
   }
 
   async updateStatus(id: string, data: UpdateAlertStatusRequest): Promise<AlertRecord> {
-    try {
-      const [existing] = await this.db
-        .select()
-        .from(alertRecord)
-        .where(eq(alertRecord.id, id));
-
-      if (!existing) {
-        throw new NotFoundException('预警记录不存在');
-      }
-
-      const updateData: Partial<typeof alertRecord.$inferInsert> = {};
-      if (data.isRead !== undefined) updateData.isRead = data.isRead;
-      if (data.isHandled !== undefined) {
-        updateData.isHandled = data.isHandled;
-        if (data.isHandled) {
-          updateData.handledAt = new Date();
-        }
-      }
-
-      const [record] = await this.db
-        .update(alertRecord)
-        .set(updateData)
-        .where(eq(alertRecord.id, id))
-        .returning();
-
-      return this.mapToAlertRecord(record);
-    } catch (error) {
-      this.logger.error('更新预警状态失败', error);
-      throw error;
-    }
+    const [existing] = this.db.select({ id: alertRecord.id }).from(alertRecord).where(eq(alertRecord.id, id)).all();
+    if (!existing) throw new NotFoundException('预警记录不存在');
+    const now = new Date().toISOString();
+    const [record] = this.db.update(alertRecord).set({
+      ...(data.isRead !== undefined ? { isRead: data.isRead } : {}),
+      ...(data.isHandled !== undefined ? { isHandled: data.isHandled, ...(data.isHandled ? { handledAt: now } : {}) } : {}),
+      updatedAt: now,
+    }).where(eq(alertRecord.id, id)).returning().all();
+    return this.mapToAlertRecord(record);
   }
 
-  async markAsRead(id: string): Promise<AlertRecord> {
-    return this.updateStatus(id, { isRead: true });
-  }
-
-  async markAsHandled(id: string): Promise<AlertRecord> {
-    return this.updateStatus(id, { isHandled: true });
-  }
+  markAsRead(id: string): Promise<AlertRecord> { return this.updateStatus(id, { isRead: true }); }
+  markAsHandled(id: string): Promise<AlertRecord> { return this.updateStatus(id, { isHandled: true }); }
+  handleAlert(id: string, data: HandleAlertRequest): Promise<AlertRecord> { return this.updateStatus(id, { isHandled: data.isHandled }); }
 
   async getStatistics(): Promise<AlertStatistics> {
+    const alerts = this.db.select().from(alertRecord).all();
     const now = new Date();
-    const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const firstDayOfMonthIso = firstDayOfMonth.toISOString();
-
-    const [stats] = await this.db
-      .select({
-        total: count(),
-        pending: sql<number>`count(*) filter (where ${alertRecord.isHandled} = false)`,
-        emergency: sql<number>`count(*) filter (where ${alertRecord.alertType} = 'emergency')`,
-        overstock: sql<number>`count(*) filter (where ${alertRecord.alertType} = 'overstock')`,
-        thisMonth: sql<number>`count(*) filter (where ${alertRecord.createdAt} >= ${firstDayOfMonthIso}::timestamptz)`,
-        handled: sql<number>`count(*) filter (where ${alertRecord.isHandled} = true)`,
-      })
-      .from(alertRecord);
-
-    const total = Number(stats.total) || 1;
-    const handled = Number(stats.handled);
-
+    const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+    const handled = alerts.filter((record) => record.isHandled).length;
     return {
-      totalCount: Number(stats.total),
-      pendingCount: Number(stats.pending),
-      emergencyCount: Number(stats.emergency),
-      overstockCount: Number(stats.overstock),
-      thisMonthCount: Number(stats.thisMonth),
+      totalCount: alerts.length,
+      pendingCount: alerts.filter((record) => !record.isHandled).length,
+      emergencyCount: alerts.filter((record) => record.alertType === 'emergency').length,
+      overstockCount: alerts.filter((record) => record.alertType === 'overstock').length,
+      thisMonthCount: alerts.filter((record) => record.createdAt >= firstDay).length,
       handledCount: handled,
-      handleRate: Math.round((handled / total) * 100),
+      handleRate: alerts.length ? Math.round((handled / alerts.length) * 100) : 0,
     };
   }
 
   async getHighFrequencyAlerts(limit: number): Promise<HighFrequencyAlertProduct[]> {
-    // 这里展示的是库存预警排名，而不是历史预警次数排名。
-    const result = await this.db
-      .select({
-        productId: product.id,
-        productName: product.name,
-        currentStock: product.currentStock,
-      })
-      .from(product)
-      .orderBy(asc(product.currentStock), asc(product.name))
-      .limit(limit);
-
-    return result.map(item => ({
-      productId: item.productId,
-      productName: item.productName,
-      // 保留接口字段，前端将其作为“库存数量”显示。
-      alertCount: Number(item.currentStock || 0),
-      lastAlertAt: new Date().toISOString(),
-    }));
+    return this.db.select({ productId: product.id, productName: product.name, currentStock: product.currentStock })
+      .from(product).orderBy(asc(product.currentStock), asc(product.name)).limit(limit).all()
+      .map((item) => ({ productId: item.productId, productName: item.productName, alertCount: Number(item.currentStock || 0), lastAlertAt: new Date().toISOString() }));
   }
 
-  async handleAlert(id: string, data: HandleAlertRequest): Promise<AlertRecord> {
-    return this.updateStatus(id, { isHandled: data.isHandled });
+  async getNotificationSettings(_userId: string): Promise<{ email: boolean; inApp: boolean; emergencyOnly: boolean }> {
+    return { email: true, inApp: true, emergencyOnly: false };
   }
 
-  async getNotificationSettings(userId: string): Promise<any> {
-    return {
-      email: true,
-      inApp: true,
-      emergencyOnly: false,
-    };
-  }
-
-  async saveNotificationSettings(userId: string, data: any): Promise<any> {
-    return data;
-  }
-
-  async migrateLocalStorage(userId: string, data: any): Promise<any> {
-    return { success: true, migrated: 0 };
-  }
+  async saveNotificationSettings(_userId: string, data: unknown): Promise<unknown> { return data; }
+  async migrateLocalStorage(_userId: string, _data: unknown): Promise<{ success: boolean; migrated: number }> { return { success: true, migrated: 0 }; }
 
   async syncAlertsFromProducts(): Promise<void> {
-    const products = await this.db.select().from(product);
-    const productIds: string[] = products.map((prod: typeof product.$inferSelect) => prod.id);
-
-    // 批量查询所有已有未处理紧急预警的 productId
-    let existingProductIds: string[] = [];
-    if (productIds.length > 0) {
-      const existingAlerts = await this.db
-        .select({ productId: alertRecord.productId })
-        .from(alertRecord)
-        .where(
-          and(
-            inArray(alertRecord.productId, productIds),
-            eq(alertRecord.isHandled, false),
-          ),
-        );
-      existingProductIds = existingAlerts.map(
-        (item: { productId: string }) => item.productId,
-      );
-    }
-
-    const existingSet = new Set(existingProductIds);
-    await Promise.all(
-      products.map(async (prod: typeof product.$inferSelect) => {
-        if (!existingSet.has(prod.id)) return;
-        const currentStock = prod.currentStock || 0;
-        const safetyStock = prod.safetyStock || 0;
-        await this.db
-          .update(alertRecord)
-          .set({
-            productName: prod.name,
-            currentStock,
-            safetyStock,
-            shortAmount: Math.max(safetyStock - currentStock, 0),
-            updatedAt: new Date(),
-          })
-          .where(and(eq(alertRecord.productId, prod.id), eq(alertRecord.isHandled, false)));
-      }),
-    );
-    const productsNeedingAlerts = products.filter(
-      (prod: typeof product.$inferSelect) => {
-        const currentStock = prod.currentStock || 0;
-        const safetyStock = prod.safetyStock || 0;
-        return !existingSet.has(prod.id);
-      },
-    );
-
-    if (productsNeedingAlerts.length === 0) return;
-
-    await this.db.insert(alertRecord).values(
-      productsNeedingAlerts.map(
-        (prod: typeof product.$inferSelect) => {
-          const currentStock = prod.currentStock || 0;
-          const safetyStock = prod.safetyStock || 0;
-          return {
-            productId: prod.id,
-            productName: prod.name,
-            alertType: 'emergency' as const,
-            currentStock,
-            safetyStock,
-            shortAmount: safetyStock - currentStock,
-          };
-        },
-      ),
-    );
+    this.db.transaction((tx) => {
+      const products = tx.select().from(product).all();
+      const active = tx.select().from(alertRecord).where(and(inArray(alertRecord.alertType, ['emergency', 'low_stock', 'out_of_stock']), eq(alertRecord.isHandled, false))).all();
+      const activeByProduct = new Map<string, (typeof active)[number][]>();
+      for (const item of active) activeByProduct.set(item.productId, [...(activeByProduct.get(item.productId) || []), item]);
+      const now = new Date().toISOString();
+      for (const item of products) {
+        const currentStock = item.currentStock ?? 0;
+        const safetyStock = item.safetyStock ?? 0;
+        const existing = activeByProduct.get(item.id) || [];
+        if (currentStock < safetyStock) {
+          const values = { productName: item.name, alertType: 'emergency', currentStock, safetyStock, shortAmount: safetyStock - currentStock, updatedAt: now };
+          const [primary, ...duplicates] = existing;
+          if (primary) tx.update(alertRecord).set(values).where(eq(alertRecord.id, primary.id)).run();
+          else tx.insert(alertRecord).values({ productId: item.id, ...values, createdAt: now }).run();
+          for (const duplicate of duplicates) tx.update(alertRecord).set({ isHandled: true, handledAt: now, updatedAt: now }).where(eq(alertRecord.id, duplicate.id)).run();
+        } else {
+          for (const record of existing) tx.update(alertRecord).set({ isHandled: true, handledAt: now, updatedAt: now }).where(eq(alertRecord.id, record.id)).run();
+        }
+      }
+    }, { behavior: 'immediate' });
   }
 
-  /** Aggregate serialized assets into SKU/model inventory before deciding whether to alert. */
   async getInventorySummary() {
-    const products = await this.db.select().from(product);
-    const groups = new Map<string, any>();
+    const products = this.db.select().from(product).all();
+    const groups = new Map<string, { skuCode: string; productName: string; totalCount: number; availableCount: number; safetyStock: number; productIds: string[] }>();
     for (const item of products) {
       const key = item.code || item.name;
-      const current = Number(item.currentStock || 0);
-      const safety = Number(item.safetyStock || 0);
-      const group = groups.get(key) || {
-        skuCode: item.code, productName: item.name, totalCount: 0, availableCount: 0,
-        safetyStock: 0, productIds: [], alertStatus: 'normal', shortage: 0,
-      };
+      const group = groups.get(key) || { skuCode: item.code, productName: item.name, totalCount: 0, availableCount: 0, safetyStock: 0, productIds: [] };
       group.totalCount += 1;
-      group.availableCount += Math.max(0, current);
-      group.safetyStock = Math.max(group.safetyStock, safety);
+      group.availableCount += Math.max(0, item.currentStock ?? 0);
+      group.safetyStock = Math.max(group.safetyStock, item.safetyStock ?? 0);
       group.productIds.push(item.id);
       groups.set(key, group);
     }
-    return Array.from(groups.values()).map(group => ({
-      ...group,
-      shortage: Math.max(0, group.safetyStock - group.availableCount),
+    return [...groups.values()].map((group) => ({
+      ...group, shortage: Math.max(0, group.safetyStock - group.availableCount),
       alertStatus: group.availableCount === 0 ? 'out_of_stock' : group.availableCount < group.safetyStock ? 'low_stock' : 'normal',
     })).sort((a, b) => a.availableCount - b.availableCount);
   }
 
   async remove(id: string): Promise<void> {
-    try {
-      const [existing] = await this.db
-        .select()
-        .from(alertRecord)
-        .where(eq(alertRecord.id, id));
-
-      if (!existing) {
-        throw new NotFoundException('预警记录不存在');
-      }
-
-      await this.db.delete(alertRecord).where(eq(alertRecord.id, id));
-    } catch (error) {
-      this.logger.error('删除预警记录失败', error);
-      throw error;
-    }
+    const [existing] = this.db.select({ id: alertRecord.id }).from(alertRecord).where(eq(alertRecord.id, id)).all();
+    if (!existing) throw new NotFoundException('预警记录不存在');
+    this.db.delete(alertRecord).where(eq(alertRecord.id, id)).run();
   }
 
-  async getAlertStats(): Promise<{
-    total: number;
-    unread: number;
-    unhandled: number;
-    emergency: number;
-    overstock: number;
-  }> {
-    const [stats] = await this.db
-      .select({
-        total: count(),
-        unread: sql<number>`count(*) filter (where ${alertRecord.isRead} = false)`,
-        unhandled: sql<number>`count(*) filter (where ${alertRecord.isHandled} = false)`,
-        emergency: sql<number>`count(*) filter (where ${alertRecord.alertType} = 'emergency')`,
-        overstock: sql<number>`count(*) filter (where ${alertRecord.alertType} = 'overstock')`,
-      })
-      .from(alertRecord);
-
+  async getAlertStats(): Promise<{ total: number; unread: number; unhandled: number; emergency: number; overstock: number }> {
+    const alerts = this.db.select().from(alertRecord).all();
     return {
-      total: Number(stats.total),
-      unread: Number(stats.unread),
-      unhandled: Number(stats.unhandled),
-      emergency: Number(stats.emergency),
-      overstock: Number(stats.overstock),
+      total: alerts.length, unread: alerts.filter((item) => !item.isRead).length,
+      unhandled: alerts.filter((item) => !item.isHandled).length,
+      emergency: alerts.filter((item) => item.alertType === 'emergency').length,
+      overstock: alerts.filter((item) => item.alertType === 'overstock').length,
     };
   }
 
   async checkAllProductsAndCreateAlerts(): Promise<number> {
-    const products = await this.db.select().from(product);
-    const groups = new Map<string, { representative: typeof product.$inferSelect; current: number; safety: number }>();
-    for (const p of products) {
-      const key = p.code || p.name;
-      const group = groups.get(key) || { representative: p, current: 0, safety: 0 };
-      group.current += Math.max(0, Number(p.currentStock || 0));
-      group.safety = Math.max(group.safety, Number(p.safetyStock || 0));
-      groups.set(key, group);
-    }
-    const aggregated = Array.from(groups.values()).filter(g => g.current < g.safety);
-    const lowStockProductIds = aggregated.map(g => g.representative.id);
-
-    // 批量查询所有已有未处理紧急预警的 productId
-    let existingProductIds: string[] = [];
-    if (lowStockProductIds.length > 0) {
-      const existingAlerts = await this.db
-        .select({ productId: alertRecord.productId })
-        .from(alertRecord)
-        .where(
-          and(
-            inArray(alertRecord.productId, lowStockProductIds),
-            eq(alertRecord.alertType, 'emergency'),
-            eq(alertRecord.isHandled, false),
-          ),
-        );
-      existingProductIds = existingAlerts.map(
-        (item: { productId: string }) => item.productId,
-      );
-    }
-
-    const existingSet = new Set(existingProductIds);
-    const productsToAlert = aggregated.filter(g => !existingSet.has(g.representative.id));
-
-    if (productsToAlert.length > 0) {
-      await this.db.insert(alertRecord).values(
-        productsToAlert.map((g) => {
-          const p = g.representative;
-          const currentStock = g.current;
-          const safetyStock = g.safety;
-          return {
-            productId: p.id,
-            productName: p.name,
-            alertType: 'emergency' as const,
-            currentStock,
-            safetyStock,
-            shortAmount: safetyStock - currentStock,
-          };
-        }),
-      );
-    }
-
-    return productsToAlert.length;
+    return this.db.transaction((tx) => {
+      const groups = new Map<string, { representative: typeof product.$inferSelect; current: number; safety: number }>();
+      for (const item of tx.select().from(product).all()) {
+        const key = item.code || item.name;
+        const group = groups.get(key) || { representative: item, current: 0, safety: 0 };
+        group.current += Math.max(0, item.currentStock ?? 0);
+        group.safety = Math.max(group.safety, item.safetyStock ?? 0);
+        groups.set(key, group);
+      }
+      const active = tx.select().from(alertRecord).where(and(inArray(alertRecord.alertType, ['emergency', 'low_stock', 'out_of_stock']), eq(alertRecord.isHandled, false))).all();
+      const activeByProduct = new Map<string, (typeof active)[number][]>();
+      for (const item of active) activeByProduct.set(item.productId, [...(activeByProduct.get(item.productId) || []), item]);
+      const now = new Date().toISOString();
+      let created = 0;
+      for (const group of groups.values()) {
+        const item = group.representative;
+        const existing = activeByProduct.get(item.id) || [];
+        if (group.current < group.safety) {
+          const values = { productName: item.name, alertType: 'emergency', currentStock: group.current, safetyStock: group.safety, shortAmount: group.safety - group.current, updatedAt: now };
+          const [primary, ...duplicates] = existing;
+          if (primary) tx.update(alertRecord).set(values).where(eq(alertRecord.id, primary.id)).run();
+          else {
+            tx.insert(alertRecord).values({ productId: item.id, ...values, createdAt: now }).run();
+            created += 1;
+          }
+          for (const duplicate of duplicates) tx.update(alertRecord).set({ isHandled: true, handledAt: now, updatedAt: now }).where(eq(alertRecord.id, duplicate.id)).run();
+        } else {
+          for (const record of existing) tx.update(alertRecord).set({ isHandled: true, handledAt: now, updatedAt: now }).where(eq(alertRecord.id, record.id)).run();
+        }
+      }
+      return created;
+    }, { behavior: 'immediate' });
   }
 
   private mapToAlertRecord(record: typeof alertRecord.$inferSelect): AlertRecord {
     return {
-      id: record.id,
-      productId: record.productId,
-      productName: record.productName,
-      alertType: record.alertType as AlertType,
-      currentStock: record.currentStock,
-      safetyStock: record.safetyStock,
-      shortAmount: record.shortAmount,
-      isRead: record.isRead,
-      isHandled: record.isHandled,
-      handledAt: record.handledAt?.toISOString(),
-      createdAt: record.createdAt.toISOString(),
-      updatedAt: record.updatedAt.toISOString(),
+      id: record.id, productId: record.productId, productName: record.productName,
+      alertType: record.alertType as AlertType, currentStock: record.currentStock ?? 0,
+      safetyStock: record.safetyStock ?? 0, shortAmount: record.shortAmount ?? 0,
+      isRead: record.isRead ?? false, isHandled: record.isHandled ?? false,
+      handledAt: record.handledAt || undefined, createdAt: record.createdAt, updatedAt: record.updatedAt,
     };
   }
 }

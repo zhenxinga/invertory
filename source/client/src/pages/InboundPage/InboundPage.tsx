@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
-import { useCurrentUserProfile } from '@lark-apaas/client-toolkit/hooks/useCurrentUserProfile';
+import { useLocalUserProfile } from '@/hooks/useLocalUserProfile';
 import { getDataloom } from '@lark-apaas/client-toolkit/dataloom';
 import { getDefaultBucketId } from '@lark-apaas/client-toolkit/tools/storage';
 import { uploadToTOS, getTOSConfig } from '@/utils/storage';
@@ -52,7 +52,7 @@ interface InboundFormItem {
 const InboundPage: React.FC = () => {
   const location = useLocation();
   const isReturnPage = location.pathname === '/returns';
-  const currentUser = useCurrentUserProfile();
+  const currentUser = useLocalUserProfile();
   const [products, setProducts] = useState<Product[]>([]);
   const [records, setRecords] = useState<InboundRecord[]>([]);
   const [total, setTotal] = useState(0);
