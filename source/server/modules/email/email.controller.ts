@@ -6,7 +6,7 @@ import {
   Body,
   Req,
 } from '@nestjs/common';
-import { NeedLogin, CanRole } from '@lark-apaas/fullstack-nestjs-core';
+import { NeedLogin, CanRole } from '../../auth/local-auth.decorators';
 import type { Request } from 'express';
 import { EmailService } from './email.service';
 import type {

@@ -1,6 +1,8 @@
 import { Injectable, Inject, Logger } from '@nestjs/common';
-import { DRIZZLE_DATABASE, type PostgresJsDatabase } from '@lark-apaas/fullstack-nestjs-core';
-import { product, inboundRecord, outboundRecord, alertRecord, dailyInventoryStats, warehouse } from '@server/database/schema';
+import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import * as sqliteSchema from '@server/database/sqlite/business.schema';
+import { product, inboundRecord, outboundRecord, alertRecord } from '@server/database/sqlite/business.schema';
+import { LOCAL_DRIZZLE_DATABASE } from '@server/database/sqlite/tokens';
 import { eq, and, gte, lte, sql, count, sum, desc } from 'drizzle-orm';
 
 @Injectable()
@@ -8,7 +10,7 @@ export class DashboardService {
   private readonly logger = new Logger(DashboardService.name);
 
   constructor(
-    @Inject(DRIZZLE_DATABASE) private readonly db: PostgresJsDatabase,
+    @Inject(LOCAL_DRIZZLE_DATABASE) private readonly db: BetterSQLite3Database<typeof sqliteSchema>,
   ) {}
 
   async getRecentAlerts(limit: number = 5): Promise<{
@@ -33,7 +35,7 @@ export class DashboardService {
       alertType: alert.alertType,
       currentStock: alert.currentStock,
       safetyStock: alert.safetyStock,
-      createdAt: alert.createdAt.toISOString(),
+      createdAt: alert.createdAt,
     }));
   }
 
@@ -77,7 +79,7 @@ export class DashboardService {
         productName: items[0]?.productName || '未知货品',
         quantity: item.quantity,
         operator: item.operator,
-        createdAt: item.createdAt.toISOString(),
+        createdAt: item.createdAt,
       };
     });
 
@@ -89,7 +91,7 @@ export class DashboardService {
         productName: items[0]?.productName || '未知货品',
         quantity: item.quantity,
         operator: item.operator,
-        createdAt: item.createdAt.toISOString(),
+        createdAt: item.createdAt,
       };
     });
 
@@ -103,6 +105,8 @@ export class DashboardService {
     today.setHours(0, 0, 0, 0);
     const todayEnd = new Date(today);
     todayEnd.setHours(23, 59, 59, 999);
+    const todayStartIso = today.toISOString();
+    const todayEndIso = todayEnd.toISOString();
 
     // 基础库存统计
     const [totalStats] = await this.db
@@ -115,17 +119,17 @@ export class DashboardService {
     // 今日出入库（包含单货品 + 多货品 items 展开）
     const [inboundStats] = await this.db
       .select({
-        total: sql<number>`COALESCE(SUM(${inboundRecord.quantity} + COALESCE((SELECT SUM((item->>'quantity')::int) FROM jsonb_array_elements(${inboundRecord.items}) item), 0)), 0)`,
+        total: sql<number>`COALESCE(SUM(${inboundRecord.quantity} + COALESCE((SELECT SUM(CAST(json_extract(item.value, '$.quantity') AS INTEGER)) FROM json_each(${inboundRecord.items}) AS item), 0)), 0)`,
       })
       .from(inboundRecord)
-      .where(and(gte(inboundRecord.createdAt, today), lte(inboundRecord.createdAt, todayEnd)));
+      .where(and(gte(inboundRecord.createdAt, todayStartIso), lte(inboundRecord.createdAt, todayEndIso)));
 
     const [outboundStats] = await this.db
       .select({
-        total: sql<number>`COALESCE(SUM(${outboundRecord.quantity} + COALESCE((SELECT SUM((item->>'quantity')::int) FROM jsonb_array_elements(${outboundRecord.items}) item), 0)), 0)`,
+        total: sql<number>`COALESCE(SUM(${outboundRecord.quantity} + COALESCE((SELECT SUM(CAST(json_extract(item.value, '$.quantity') AS INTEGER)) FROM json_each(${outboundRecord.items}) AS item), 0)), 0)`,
       })
       .from(outboundRecord)
-      .where(and(gte(outboundRecord.createdAt, today), lte(outboundRecord.createdAt, todayEnd)));
+      .where(and(gte(outboundRecord.createdAt, todayStartIso), lte(outboundRecord.createdAt, todayEndIso)));
 
     // 分类分布
     const categoryStats = await this.db
@@ -149,61 +153,22 @@ export class DashboardService {
       .where(sql`${product.currentStock} > 90`);
 
     // 以分仓管理配置为准，统计已配置仓库的净库存
-    const warehouseStats = await this.db.execute<{ warehouse: string; count: number; quantity: number }>(sql`
+    const jsonPath = '$."' + '库房区域' + '"';
+    const warehouseStats = this.db.all(sql`
       WITH warehouse_list AS (
-        SELECT DISTINCT trim(${product.assetLedger}->>${'库房区域'}) AS warehouse_name
+        SELECT DISTINCT trim(json_extract(${product.assetLedger}, ${jsonPath})) AS warehouse_name
         FROM ${product}
-        WHERE ${product.assetLedger}->>${'库房区域'} IS NOT NULL
-          AND trim(${product.assetLedger}->>${'库房区域'}) <> ''
+        WHERE json_extract(${product.assetLedger}, ${jsonPath}) IS NOT NULL
+          AND trim(json_extract(${product.assetLedger}, ${jsonPath})) <> ''
       )
       SELECT warehouse_list.warehouse_name AS warehouse,
-        COUNT(${product}.id)::int AS count,
-        COALESCE(SUM(${product.currentStock}), 0)::int AS quantity
+        COUNT(${product.id}) AS count,
+        COALESCE(SUM(${product.currentStock}), 0) AS quantity
       FROM warehouse_list
-      LEFT JOIN ${product} ON trim(${product.assetLedger}->>${'库房区域'}) = warehouse_list.warehouse_name
+      LEFT JOIN ${product} ON trim(json_extract(${product.assetLedger}, ${jsonPath})) = warehouse_list.warehouse_name
       GROUP BY warehouse_list.warehouse_name
       ORDER BY warehouse_list.warehouse_name
-    `);
-
-    /* Historical movement aggregation is used by trend reports, not current stock totals.
-    const warehouseStatsLegacy = await this.db.execute(sql`
-      WITH movements AS (
-        SELECT ${inboundRecord.productId} AS product_id, ${inboundRecord.quantity} AS quantity, ${inboundRecord.warehouse} AS warehouse
-        FROM ${inboundRecord}
-        WHERE ${inboundRecord.warehouse} IS NOT NULL AND COALESCE(${inboundRecord.items}, '[]'::jsonb) = '[]'::jsonb
-        UNION ALL
-        SELECT (item->>'productId')::uuid AS product_id, (item->>'quantity')::int AS quantity, ${inboundRecord.warehouse} AS warehouse
-        FROM ${inboundRecord}, jsonb_array_elements(${inboundRecord.items}) AS item
-        WHERE ${inboundRecord.warehouse} IS NOT NULL
-          AND item->>'productId' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-        UNION ALL
-        SELECT ${outboundRecord.productId} AS product_id, -${outboundRecord.quantity} AS quantity, ${outboundRecord.warehouse} AS warehouse
-        FROM ${outboundRecord}
-        WHERE ${outboundRecord.warehouse} IS NOT NULL AND COALESCE(${outboundRecord.items}, '[]'::jsonb) = '[]'::jsonb
-        UNION ALL
-        SELECT (item->>'productId')::uuid AS product_id, -(item->>'quantity')::int AS quantity, ${outboundRecord.warehouse} AS warehouse
-        FROM ${outboundRecord}, jsonb_array_elements(${outboundRecord.items}) AS item
-        WHERE ${outboundRecord.warehouse} IS NOT NULL
-          AND item->>'productId' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-      ), product_stock AS (
-        SELECT movements.warehouse, movements.product_id, SUM(movements.quantity) AS quantity
-        FROM movements
-        GROUP BY movements.warehouse, movements.product_id
-      ), warehouse_list AS (
-        SELECT DISTINCT trim(${product.assetLedger}->>${'库房区域'}) AS warehouse_name
-        FROM ${product}
-        WHERE ${product.assetLedger}->>${'库房区域'} IS NOT NULL
-          AND trim(${product.assetLedger}->>${'库房区域'}) <> ''
-      )
-      SELECT
-        warehouse_list.warehouse_name AS warehouse,
-        COUNT(product_stock.product_id) FILTER (WHERE product_stock.quantity > 0)::int AS count,
-        COALESCE(SUM(GREATEST(product_stock.quantity, 0)), 0)::int AS quantity
-      FROM warehouse_list
-      LEFT JOIN product_stock ON product_stock.warehouse = warehouse_list.warehouse_name
-      GROUP BY warehouse_list.warehouse_name
-      ORDER BY warehouse_list.warehouse_name
-    `); */
+    `) as Array<{ warehouse: string; count: number; quantity: number }>;
 
     const warehouseInboundStats = warehouseStats.map(item => ({
       warehouse: item.warehouse,

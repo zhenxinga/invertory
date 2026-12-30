@@ -1,6 +1,8 @@
 import { Injectable, Inject, Logger } from '@nestjs/common';
-import { DRIZZLE_DATABASE, type PostgresJsDatabase } from '@lark-apaas/fullstack-nestjs-core';
-import { systemConfig } from '@server/database/schema';
+import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import * as sqliteSchema from '@server/database/sqlite/business.schema';
+import { systemConfig } from '@server/database/sqlite/business.schema';
+import { LOCAL_DRIZZLE_DATABASE } from '@server/database/sqlite/tokens';
 import { eq } from 'drizzle-orm';
 import type {
   SystemConfig,
@@ -13,7 +15,7 @@ export class SystemConfigService {
   private readonly logger = new Logger(SystemConfigService.name);
 
   constructor(
-    @Inject(DRIZZLE_DATABASE) private readonly db: PostgresJsDatabase,
+    @Inject(LOCAL_DRIZZLE_DATABASE) private readonly db: BetterSQLite3Database<typeof sqliteSchema>,
   ) {}
 
   /**
@@ -28,8 +30,8 @@ export class SystemConfigService {
         configKey: record.configKey,
         configValue: record.configValue,
         description: record.description,
-        createdAt: record.createdAt.toISOString(),
-        updatedAt: record.updatedAt.toISOString(),
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
       }));
     } catch (error) {
       this.logger.error('获取系统配置失败', error);

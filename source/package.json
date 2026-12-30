@@ -9,15 +9,15 @@
   },
   "scripts": {
     "dev": "./scripts/dev.sh",
-    "dev:server": "NODE_ENV=development nest start --watch",
-    "dev:client": "NODE_ENV=development rspack serve --config rspack.config.js --env mode=development",
-    "gen:db-schema": "fullstack-cli gen-db-schema",
+    "dev:server": "nest start --watch",
+    "dev:client": "rspack serve --config rspack.config.js --env mode=development",
     "gen:openapi": "echo 'UNSUPPORTED, SKIP'",
     "build": "./scripts/build.sh",
     "build:prod": "npm run build:server && npm run build:client",
-    "build:server": "NODE_ENV=production nest build",
-    "build:client": "NODE_ENV=production rspack build --config rspack.config.js --env mode=production",
-    "start": "NODE_ENV=production node main.js",
+    "build:server": "nest build",
+    "build:client": "rspack build --config rspack.config.js --env mode=production",
+    "start": "node scripts/start-local.cjs",
+    "start:local-test": "node scripts/start-local-test.cjs",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:e2e": "jest --config test/e2e/jest.config.js",
@@ -33,7 +33,6 @@
     "precommit": "node scripts/hooks/run-precommit.js"
   },
   "dependencies": {
-    "@lark-apaas/fullstack-nestjs-core": "^1.1.86",
     "@nestjs/axios": "^4.0.1",
     "@nestjs/common": "^10.4.20",
     "@nestjs/config": "^3.3.0",
@@ -46,6 +45,7 @@
     "@types/multer": "^2.0.0",
     "@types/nodemailer": "^7.0.9",
     "axios": "^1.12.2",
+    "better-sqlite3": "^13.0.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",
     "crypto-js": "^4.2.0",
@@ -120,6 +120,7 @@
     "@tiptap/pm": "^3.15.3",
     "@tiptap/react": "^3.14.0",
     "@tiptap/starter-kit": "^3.14.0",
+    "@types/better-sqlite3": "^7.6.13",
     "@types/crypto-js": "^4.2.2",
     "@types/express": "^5.0.3",
     "@types/hbs": "^4.0.5",
@@ -198,6 +199,10 @@
   "jest": {
     "preset": "ts-jest",
     "testEnvironment": "node",
+    "moduleNameMapper": {
+      "^@server/(.*)$": "<rootDir>/server/$1",
+      "^@shared/(.*)$": "<rootDir>/shared/$1"
+    },
     "testMatch": [
       "<rootDir>/server/**/*.spec.ts",
       "<rootDir>/test/unit/**/*.spec.ts"
@@ -209,5 +214,8 @@
   },
   "actionPlugins": {
     "@official-plugins/feishu-bitable": "1.0.6"
+  },
+  "allowScripts": {
+    "better-sqlite3@13.0.1": true
   }
 }

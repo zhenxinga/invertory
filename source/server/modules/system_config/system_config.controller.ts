@@ -4,7 +4,7 @@ import {
   Post,
   Body,
 } from '@nestjs/common';
-import { NeedLogin, CanRole } from '@lark-apaas/fullstack-nestjs-core';
+import { NeedLogin, CanRole } from '../../auth/local-auth.decorators';
 import { SystemConfigService } from './system_config.service';
 import type {
   SellableDaysThresholdConfig,

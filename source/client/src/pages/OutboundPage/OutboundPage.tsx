@@ -1,6 +1,6 @@
 ﻿import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
-import { useCurrentUserProfile } from '@lark-apaas/client-toolkit/hooks/useCurrentUserProfile';
+import { useLocalUserProfile } from '@/hooks/useLocalUserProfile';
 import { getDataloom } from '@lark-apaas/client-toolkit/dataloom';
 import { getDefaultBucketId } from '@lark-apaas/client-toolkit/tools/storage';
 import { uploadToTOS, getTOSConfig } from '@/utils/storage';
@@ -50,7 +50,7 @@ interface OutboundFormItem {
 }
 
 const OutboundPage: React.FC = () => {
-  const currentUser = useCurrentUserProfile();
+  const currentUser = useLocalUserProfile();
   const [products, setProducts] = useState<Product[]>([]);
   const [records, setRecords] = useState<OutboundRecord[]>([]);
   const [total, setTotal] = useState(0);

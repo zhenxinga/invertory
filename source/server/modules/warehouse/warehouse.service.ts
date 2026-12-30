@@ -1,6 +1,8 @@
 import { Injectable, Inject, Logger, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
-import { DRIZZLE_DATABASE, type PostgresJsDatabase } from '@lark-apaas/fullstack-nestjs-core';
-import { warehouse, product } from '@server/database/schema';
+import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import * as sqliteSchema from '@server/database/sqlite/business.schema';
+import { warehouse, product } from '@server/database/sqlite/business.schema';
+import { LOCAL_DRIZZLE_DATABASE } from '@server/database/sqlite/tokens';
 import { inventoryColumns } from '@shared/api.interface';
 import { eq, desc, and, or, like, sql, count } from 'drizzle-orm';
 import type {
@@ -20,7 +22,7 @@ export class WarehouseService {
   private readonly logger = new Logger(WarehouseService.name);
 
   constructor(
-    @Inject(DRIZZLE_DATABASE) private readonly db: PostgresJsDatabase,
+    @Inject(LOCAL_DRIZZLE_DATABASE) private readonly db: BetterSQLite3Database<typeof sqliteSchema>,
   ) {}
 
   async create(data: CreateWarehouseRequest, userId: string): Promise<Warehouse> {
@@ -95,7 +97,7 @@ export class WarehouseService {
         ? this.db.select().from(warehouse).where(whereClause)
         : this.db.select().from(warehouse));
       const currentRecords = allRecords.filter(record => areaNames.has(record.name));
-      const records = currentRecords.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(offset, offset + pageSize);
+      const records = currentRecords.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(offset, offset + pageSize);
 
       const items = records.map(record => this.mapToWarehouse(record));
 
@@ -227,8 +229,8 @@ export class WarehouseService {
       phone: record.phone || undefined,
       remark: record.remark || undefined,
       isDefault: record.isDefault || false,
-      createdAt: record.createdAt.toISOString(),
-      updatedAt: record.updatedAt.toISOString(),
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
     };
   }
 
@@ -238,12 +240,11 @@ export class WarehouseService {
    */
   private async syncWarehouseAreas(): Promise<void> {
     const areaField = inventoryColumns[0];
-    const rows = await this.db.execute<{ name: string }>(sql`
-      SELECT DISTINCT trim(${product.assetLedger}->>${areaField}) AS name
-      FROM ${product}
-      WHERE ${product.assetLedger}->>${areaField} IS NOT NULL
-        AND trim(${product.assetLedger}->>${areaField}) <> ''
-    `);
+    const jsonPath = '$."' + areaField + '"';
+    const areaValue = sql<string>`trim(json_extract(${product.assetLedger}, ${jsonPath}))`;
+    const rows = this.db.select({ name: areaValue }).from(product)
+      .where(sql`json_extract(${product.assetLedger}, ${jsonPath}) IS NOT NULL AND trim(json_extract(${product.assetLedger}, ${jsonPath})) <> ''`)
+      .all();
 
     for (const row of rows) {
       const name = row.name?.trim();
@@ -263,12 +264,11 @@ export class WarehouseService {
 
   private async getCurrentAreaNames(): Promise<Set<string>> {
     const areaField = inventoryColumns[0];
-    const rows = await this.db.execute<{ name: string }>(sql`
-      SELECT DISTINCT trim(${product.assetLedger}->>${areaField}) AS name
-      FROM ${product}
-      WHERE ${product.assetLedger}->>${areaField} IS NOT NULL
-        AND trim(${product.assetLedger}->>${areaField}) <> ''
-    `);
+    const jsonPath = '$."' + areaField + '"';
+    const areaValue = sql<string>`trim(json_extract(${product.assetLedger}, ${jsonPath}))`;
+    const rows = this.db.select({ name: areaValue }).from(product)
+      .where(sql`json_extract(${product.assetLedger}, ${jsonPath}) IS NOT NULL AND trim(json_extract(${product.assetLedger}, ${jsonPath})) <> ''`)
+      .all();
     return new Set(rows.map(row => row.name?.trim()).filter(Boolean));
   }
 

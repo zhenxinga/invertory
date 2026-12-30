@@ -1,0 +1,4 @@
+1. 先迁移 FileService 的 TOS 配置到 SQLite，验证配置读写和重启持久化；本地上传与读取也要验证。
+2. 替换 Nest 平台入口：实现本地启动配置、登录上下文和角色检查，再移除 PlatformModule / configureApp()，验证页面登录及 API 权限。
+3. 清理旧 local-demo：演示目录已删除，不再维护它的 PostgreSQL、Docker、seed 或 runtime 副本；当前 SQLite 迁移和启动只在 source 主项目维护。
+4. 清理遗留项并验收：处理 PostgreSQL maintenance SQL、旧测试和日志文件；之后再移除平台包与 postgres 传递依赖。最后在不安装 Docker/PostgreSQL 的 Windows 环境做干净安装、构建和业务回归。

@@ -172,6 +172,8 @@ export interface InboundRecord {
 
 /** 创建入库记录请求 */
 export interface CreateInboundRequest {
+  /** Reuse the same key when retrying one create operation. */
+  idempotencyKey?: string;
   items: InboundItem[];
   operator: string;
   warehouse?: string;
@@ -252,6 +254,8 @@ export interface OutboundRecord {
 
 /** 创建出库记录请求 */
 export interface CreateOutboundRequest {
+  /** Reuse the same key when retrying one create operation. */
+  idempotencyKey?: string;
   items: OutboundItem[];
   operator: string;
   warehouse?: string;
@@ -294,7 +298,8 @@ export interface OutboundDetailResponse extends OutboundRecord {
 // ==================== 预警中心 ====================
 
 /** 预警类型 */
-export type AlertType = 'out_of_stock' | 'low_stock' | 'outbound_error' | 'data_error';
+/** Values currently returned by inventory alerts, plus legacy UI categories. */
+export type AlertType = 'out_of_stock' | 'low_stock' | 'outbound_error' | 'data_error' | 'emergency' | 'overstock';
 
 /** 预警记录 */
 export interface AlertRecord {

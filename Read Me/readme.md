@@ -3,15 +3,14 @@
 - source/shared/：前后端共用代码
 - source/package.json、source/package-lock.json：依赖和版本信息
 - source 下的配置文件，例如 tsconfig*.json、nest-cli.json、rspack.config.js、vite.config.*、tailwind.config.*
-- local-demo/mock-data/：如果希望 了解项目示例数据
 通常可以排除：
-- source/node_modules/ 和 local-demo/runtime/node_modules/
-- source/dist/、local-demo/runtime/dist/：构建输出；只有要分析打包结果时才需要
+- source/node_modules/
+- source/dist/：构建输出；只有要分析打包结果时才需要
 - *.log、*.tsbuildinfo：日志和编译缓存
 - .git/：版本历史
 - .env：可能含密钥或密码，不要直接上传；需要说明配置时可先删掉敏感值，只提供变量名
 - .spark/、.githooks/：一般不是应用运行所需代码，可按需省略
-local-demo/ 里还有一套 runtime/client、runtime/server、runtime/shared 和启动配置，看起来像本地演示运行副本。若你要让 GPT 理解本地演示的启动方式，再上传这几部分；否则优先传 source 的源码，避免重复。local-demo 根目录的日志文件、ui.txt 通常也不需要。
+项目主源码在 `source/`。旧 `local-demo/` 目录已移除；需要了解本地启动流程时，请查看 `source/scripts/`、`source/server/main.ts` 和 `Read Me/验证.md`。
 
 而且，这次我们不再采用之前的单主机方案，也不采用传统的 Redis 主从复制。
 

@@ -36,6 +36,7 @@ import type {
   EmailJSConfig,
   SMTPConfig,
   FeishuConfig,
+  AlertType,
 } from '@shared/api.interface';
 
 interface IAlert {
@@ -43,7 +44,7 @@ interface IAlert {
   productId: string;
   productName: string;
   productCode?: string;
-  alertType: 'emergency' | 'overstock';
+  alertType: AlertType;
   currentStock: number;
   safetyStock: number;
   shortAmount: number;

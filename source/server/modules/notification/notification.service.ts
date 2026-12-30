@@ -1,6 +1,8 @@
 import { Injectable, Inject, Logger } from '@nestjs/common';
-import { DRIZZLE_DATABASE, type PostgresJsDatabase } from '@lark-apaas/fullstack-nestjs-core';
-import { notificationSettings } from '@server/database/schema';
+import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import * as sqliteSchema from '@server/database/sqlite/business.schema';
+import { notificationSettings } from '@server/database/sqlite/business.schema';
+import { LOCAL_DRIZZLE_DATABASE } from '@server/database/sqlite/tokens';
 import { eq } from 'drizzle-orm';
 import type {
   NotificationSettings,
@@ -13,8 +15,23 @@ export class NotificationService {
   private readonly logger = new Logger(NotificationService.name);
 
   constructor(
-    @Inject(DRIZZLE_DATABASE) private readonly db: PostgresJsDatabase,
+    @Inject(LOCAL_DRIZZLE_DATABASE) private readonly db: BetterSQLite3Database<typeof sqliteSchema>,
   ) {}
+
+  private toResponse(settings: typeof notificationSettings.$inferSelect): NotificationSettings {
+    return {
+      id: settings.id,
+      notificationEnabled: settings.notificationEnabled ?? false,
+      autoEmailEnabled: settings.autoEmailEnabled ?? false,
+      emailProvider: (settings.emailProvider ?? 'smtp') as NotificationSettings['emailProvider'],
+      emailjsConfig: settings.emailjsConfig as NotificationSettings['emailjsConfig'],
+      smtpConfig: settings.smtpConfig as NotificationSettings['smtpConfig'],
+      feishuConfig: settings.feishuConfig as NotificationSettings['feishuConfig'],
+      appState: settings.appState as NotificationSettings['appState'],
+      createdAt: settings.createdAt,
+      updatedAt: settings.updatedAt,
+    };
+  }
 
   async getSettings(userId: string): Promise<NotificationSettings | null> {
     try {
@@ -27,18 +44,7 @@ export class NotificationService {
         return null;
       }
 
-      return {
-        id: settings.id,
-        notificationEnabled: settings.notificationEnabled ?? false,
-        autoEmailEnabled: settings.autoEmailEnabled ?? false,
-        emailProvider: settings.emailProvider as 'smtp' | 'emailjs' | 'feishu' ?? 'smtp',
-        emailjsConfig: settings.emailjsConfig as { serviceId: string; templateId: string; publicKey: string; toEmails: string } | undefined,
-        smtpConfig: settings.smtpConfig as { host: string; port: number; user: string; pass: string; isSsl: boolean; fromName: string; fromEmail: string; toEmails: string; reminderInterval: number; reminderTypes: string[]; dailyDigestTime: string; dailyDigestEnabled: boolean } | undefined,
-        feishuConfig: settings.feishuConfig as { webhookUrl: string; secret?: string; atMobiles?: string; atUserIds?: string } | undefined,
-        appState: settings.appState as { lastNotified?: Record<string, string>; emailSent?: string[]; dailyDigestSent?: string } | undefined,
-        createdAt: settings.createdAt.toISOString(),
-        updatedAt: settings.updatedAt.toISOString(),
-      };
+      return this.toResponse(settings);
     } catch (error) {
       this.logger.error('获取通知设置失败', error);
       throw error;
@@ -72,18 +78,8 @@ export class NotificationService {
           .where(eq(notificationSettings.userId, userId))
           .returning();
 
-        return {
-          id: updated.id,
-          notificationEnabled: updated.notificationEnabled ?? false,
-          autoEmailEnabled: updated.autoEmailEnabled ?? false,
-          emailProvider: updated.emailProvider as 'smtp' | 'emailjs' | 'feishu' ?? 'smtp',
-          emailjsConfig: updated.emailjsConfig as { serviceId: string; templateId: string; publicKey: string; toEmails: string } | undefined,
-          smtpConfig: updated.smtpConfig as { host: string; port: number; user: string; pass: string; isSsl: boolean; fromName: string; fromEmail: string; toEmails: string; reminderInterval: number; reminderTypes: string[]; dailyDigestTime: string; dailyDigestEnabled: boolean } | undefined,
-          feishuConfig: updated.feishuConfig as { webhookUrl: string; secret?: string; atMobiles?: string; atUserIds?: string } | undefined,
-          appState: updated.appState as { lastNotified?: Record<string, string>; emailSent?: string[]; dailyDigestSent?: string } | undefined,
-          createdAt: updated.createdAt.toISOString(),
-          updatedAt: updated.updatedAt.toISOString(),
-        };
+        if (!updated) throw new Error(`Notification settings update returned no row for user ${userId}`);
+        return this.toResponse(updated);
       } else {
         // 创建新设置
         const [created] = await this.db
@@ -100,18 +96,8 @@ export class NotificationService {
           })
           .returning();
 
-        return {
-          id: created.id,
-          notificationEnabled: created.notificationEnabled ?? false,
-          autoEmailEnabled: created.autoEmailEnabled ?? false,
-          emailProvider: created.emailProvider as 'smtp' | 'emailjs' | 'feishu' ?? 'smtp',
-          emailjsConfig: created.emailjsConfig as { serviceId: string; templateId: string; publicKey: string; toEmails: string } | undefined,
-          smtpConfig: created.smtpConfig as { host: string; port: number; user: string; pass: string; isSsl: boolean; fromName: string; fromEmail: string; toEmails: string; reminderInterval: number; reminderTypes: string[]; dailyDigestTime: string; dailyDigestEnabled: boolean } | undefined,
-          feishuConfig: created.feishuConfig as { webhookUrl: string; secret?: string; atMobiles?: string; atUserIds?: string } | undefined,
-          appState: created.appState as { lastNotified?: Record<string, string>; emailSent?: string[]; dailyDigestSent?: string } | undefined,
-          createdAt: created.createdAt.toISOString(),
-          updatedAt: created.updatedAt.toISOString(),
-        };
+        if (!created) throw new Error(`Notification settings insert returned no row for user ${userId}`);
+        return this.toResponse(created);
       }
     } catch (error) {
       this.logger.error('更新通知设置失败', error);

@@ -1,5 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
-import { NeedLogin } from '@lark-apaas/fullstack-nestjs-core';
+import { NeedLogin } from '../../auth/local-auth.decorators';
 import { DashboardService } from './dashboard.service';
 
 @Controller('api/dashboard')

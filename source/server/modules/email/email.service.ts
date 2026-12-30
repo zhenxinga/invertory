@@ -1,6 +1,8 @@
 import { Injectable, Inject, Logger } from '@nestjs/common';
-import { DRIZZLE_DATABASE, type PostgresJsDatabase } from '@lark-apaas/fullstack-nestjs-core';
-import { emailConfig } from '@server/database/schema';
+import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import * as sqliteSchema from '@server/database/sqlite/business.schema';
+import { emailConfig } from '@server/database/sqlite/business.schema';
+import { LOCAL_DRIZZLE_DATABASE } from '@server/database/sqlite/tokens';
 import { eq } from 'drizzle-orm';
 import * as nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
@@ -18,7 +20,7 @@ export class EmailService {
   private readonly logger = new Logger(EmailService.name);
 
   constructor(
-    @Inject(DRIZZLE_DATABASE) private readonly db: PostgresJsDatabase,
+    @Inject(LOCAL_DRIZZLE_DATABASE) private readonly db: BetterSQLite3Database<typeof sqliteSchema>,
   ) {
     // 强制所有 DNS 查询优先返回 IPv4 地址
     dns.setDefaultResultOrder('ipv4first');
@@ -50,8 +52,8 @@ export class EmailService {
         reminderTypes: config.reminderTypes || undefined,
         dailyDigestTime: config.dailyDigestTime || undefined,
         dailyDigestEnabled: config.dailyDigestEnabled ?? false,
-        createdAt: config.createdAt.toISOString(),
-        updatedAt: config.updatedAt.toISOString(),
+        createdAt: config.createdAt,
+        updatedAt: config.updatedAt,
       };
     } catch (error) {
       this.logger.error('获取邮件配置失败', error);
@@ -100,8 +102,8 @@ export class EmailService {
         reminderTypes: config.reminderTypes || undefined,
         dailyDigestTime: config.dailyDigestTime || undefined,
         dailyDigestEnabled: config.dailyDigestEnabled ?? false,
-        createdAt: config.createdAt.toISOString(),
-        updatedAt: config.updatedAt.toISOString(),
+        createdAt: config.createdAt,
+        updatedAt: config.updatedAt,
       };
     } catch (error) {
       this.logger.error('创建邮件配置失败', error);
@@ -152,8 +154,8 @@ export class EmailService {
         reminderTypes: config.reminderTypes || undefined,
         dailyDigestTime: config.dailyDigestTime || undefined,
         dailyDigestEnabled: config.dailyDigestEnabled ?? false,
-        createdAt: config.createdAt.toISOString(),
-        updatedAt: config.updatedAt.toISOString(),
+        createdAt: config.createdAt,
+        updatedAt: config.updatedAt,
       };
     } catch (error) {
       this.logger.error('更新邮件配置失败', error);

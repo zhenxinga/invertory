@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useContext } from 'react';
 import { toast } from 'sonner';
 import { getDataloom } from '@lark-apaas/client-toolkit/dataloom';
 import { getDefaultBucketId } from '@lark-apaas/client-toolkit/tools/storage';
@@ -51,12 +50,12 @@ import { cn } from '@/lib/utils';
 import type { FileAttachment } from '@shared/api.interface';
 import { getProducts, createProduct, createInbound, createOutbound, getWarehouses, getProductWarehouseStock, deleteProduct, deleteProducts } from '@/api';
 import type { Product, Warehouse } from '@shared/api.interface';
+import { useLocalUserProfile } from '@/hooks/useLocalUserProfile';
 import { downloadProductTemplate, parseProductExcelFile, ProductImportItem } from '@/utils/excel-import';
 import { logger } from '@lark-apaas/client-toolkit/logger';
 import * as XLSX from 'xlsx-js-style';
 import { inventoryColumns, type AssetLedger } from '@shared/api.interface';
 import { AssetLedgerFields } from '@/components/AssetLedgerFields';
-import { CanRole, AbilityContext, ROLE_SUBJECT } from '@lark-apaas/client-toolkit/auth';
 import { Image } from '@client/src/components/ui/image';
 
 const ProductsPage: React.FC = () => {
@@ -73,8 +72,8 @@ const ProductsPage: React.FC = () => {
   const [pageSize, setPageSize] = useState(20);
 
   // 权限检查
-  const ability = useContext(AbilityContext);
-  const isAdmin = ability?.can('role_admin', ROLE_SUBJECT) ?? false;
+  const currentUser = useLocalUserProfile();
+  const isAdmin = currentUser.roles.includes('role_admin');
 
   // 排序状态 - 默认使用服务端排序
   const [sortField, setSortField] = useState<'currentStock' | null>(null);
