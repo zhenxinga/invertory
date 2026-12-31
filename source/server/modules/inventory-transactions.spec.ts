@@ -65,6 +65,16 @@ describe('SQLite inventory transaction rules', () => {
     expect(stocktakeId).toBeTruthy();
   });
 
+  it('filters products by the equipment ledger transfer status', async () => {
+    await db.insert(product).values([
+      { id: 'transfer-a', name: 'Transfer A', code: 'TRANSFER-A', currentStock: 1, safetyStock: 0, assetLedger: { '\u8bbe\u5907\u72b6\u6001': '\u8c03\u62e8' } },
+      { id: 'transfer-b', name: 'Transfer B', code: 'TRANSFER-B', currentStock: 1, safetyStock: 0, assetLedger: { '\u8bbe\u5907\u72b6\u6001': '\u5728\u5e93' } },
+    ]).run();
+    const result = await products.findAll({ status: 'transferred' });
+    expect(result.items.map((item) => item.id)).toEqual(['transfer-a']);
+    expect(result.total).toBe(1);
+  });
+
   it('applies all SQLite migrations once and keeps their recorded checksums', () => {
     const migrationDirectory = join(process.cwd(), 'server', 'database', 'sqlite', 'migrations');
     expect(runSqliteMigrations(native, migrationDirectory)).toEqual([]);

@@ -38,6 +38,7 @@ import {
   ClipboardCheck,
 } from 'lucide-react';
 import axios from 'axios';
+import { axiosForBackend } from '@lark-apaas/client-toolkit/utils/getAxiosForBackend';
 import { useLocalUserProfile } from '@/hooks/useLocalUserProfile';
 import LocalUserManagementDialog from './LocalUserManagementDialog';
 
@@ -48,6 +49,7 @@ const navItems = [
   { path: '/inbound', label: '入库管理', icon: ArrowDownLeft },
   { path: '/returns', label: '归还管理', icon: ArrowDownLeft },
   { path: '/outbound', label: '出库管理', icon: ArrowUpRight },
+  { path: '/outbound/pending', label: '出库待补全', icon: ClipboardCheck },
   { path: '/alerts', label: '预警中心', icon: Bell },
   { path: '/analytics', label: '数据统计', icon: BarChart3 },
 ];
@@ -78,15 +80,15 @@ const LayoutContent = () => {
   }, []);
 
   const handleLogout = async () => {
-    await axios.post('/api/local-auth/logout', {}, { withCredentials: true });
+    await axiosForBackend.post('/api/local-auth/logout', {}, { withCredentials: true });
     window.dispatchEvent(new Event('local-auth-changed'));
   };
 
   const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setAuthBusy(true); setAuthError('');
     try {
-      await axios.post('/api/local-auth/login', { account, password }, { withCredentials: true });
-      const { data } = await axios.get<{ user: unknown }>('/api/local-auth/session', { withCredentials: true, headers: { 'Cache-Control': 'no-cache' } });
+      await axiosForBackend.post('/api/local-auth/login', { account, password }, { withCredentials: true });
+      const { data } = await axiosForBackend.get<{ user: unknown }>('/api/local-auth/session', { withCredentials: true, headers: { 'Cache-Control': 'no-cache' } });
       if (!data.user) throw new Error('\u767b\u5f55\u8bf7\u6c42\u6210\u529f\uff0c\u4f46\u6d4f\u89c8\u5668\u6ca1\u6709\u4fdd\u5b58\u672c\u673a\u4f1a\u8bdd\u3002\u8bf7\u68c0\u67e5\u5f53\u524d\u9875\u9762\u5730\u5740\u548c Cookie \u8bbe\u7f6e\u3002');
       window.dispatchEvent(new Event('local-auth-changed'));
       setPassword(''); setAuthOpen(false);
@@ -188,12 +190,12 @@ const LayoutContent = () => {
         </SidebarFooter>
       </Sidebar>
 
-      <SidebarInset>
+      <SidebarInset className="min-w-0 max-w-full overflow-x-hidden">
         <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4 md:px-6">
           <SidebarTrigger />
           <span className="text-base font-semibold md:hidden">库存管理</span>
         </header>
-        <div className="p-4 md:p-6 lg:p-8">
+        <div className="w-full min-w-0 max-w-full p-4 md:p-6 lg:p-8">
           <Outlet />
         </div>
         {authOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setAuthOpen(false); }}>

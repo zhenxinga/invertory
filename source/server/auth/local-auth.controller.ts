@@ -40,14 +40,14 @@ export class LocalAuthController {
   @CanRole(['role_admin'])
   @NeedLogin()
   @Post('users')
-  createUser(@Body() body: { account?: unknown; displayName?: unknown; password?: unknown; role?: unknown }) {
+  createUser(@Body() body: { account?: unknown; displayName?: unknown; password?: unknown; role?: unknown; email?: unknown }) {
     return this.auth.createUser(body || {});
   }
 
   @CanRole(['role_admin'])
   @NeedLogin()
   @Patch('users/:id')
-  updateUser(@Param('id') id: string, @Body() body: { displayName?: unknown; role?: unknown; enabled?: unknown }) {
+  updateUser(@Param('id') id: string, @Body() body: { displayName?: unknown; role?: unknown; enabled?: unknown; email?: unknown }) {
     return this.auth.updateUser(id, body || {});
   }
 

@@ -20,6 +20,7 @@ export interface LocalUser {
 export interface LocalUserSummary extends LocalUser {
   account: string;
   enabled: boolean;
+  email?: string;
   createdAt: string;
 }
 
@@ -27,6 +28,7 @@ interface StoredUser {
   id: string;
   account: string;
   display_name: string;
+  email?: string | null;
   password_salt: string;
   password_hash: string;
   role: string;
@@ -98,21 +100,22 @@ export class LocalAuthService implements OnModuleInit {
   }
 
   listUsers(): LocalUserSummary[] {
-    const rows = this.database.prepare('SELECT id, account, display_name, role, enabled, created_at FROM local_user ORDER BY account COLLATE NOCASE').all() as Array<Omit<StoredUser, 'password_salt' | 'password_hash' | 'auth_version'>>;
-    return rows.map(row => ({ userId: row.id, userName: row.display_name, roles: [row.role], account: row.account, enabled: Boolean(row.enabled), createdAt: row.created_at }));
+    const rows = this.database.prepare('SELECT id, account, display_name, email, role, enabled, created_at FROM local_user ORDER BY account COLLATE NOCASE').all() as Array<Omit<StoredUser, 'password_salt' | 'password_hash' | 'auth_version'>>;
+    return rows.map(row => ({ userId: row.id, userName: row.display_name, roles: [row.role], account: row.account, enabled: Boolean(row.enabled), email: row.email || undefined, createdAt: row.created_at }));
   }
 
-  createUser(input: { account?: unknown; displayName?: unknown; password?: unknown; role?: unknown }): LocalUserSummary {
+  createUser(input: { account?: unknown; displayName?: unknown; password?: unknown; role?: unknown; email?: unknown }): LocalUserSummary {
     const account = typeof input.account === 'string' ? input.account.trim() : '';
     const displayName = typeof input.displayName === 'string' ? input.displayName.trim() : '';
     const password = typeof input.password === 'string' ? input.password : '';
     const role = typeof input.role === 'string' ? input.role : 'role_operator';
+    const email = this.validateEmail(input.email);
     this.validateNewCredentials(account, displayName, password, role);
     const credentials = this.hashPassword(password);
     const id = randomUUID();
     try {
-      this.database.prepare(`INSERT INTO local_user (id, account, display_name, password_salt, password_hash, role)
-        VALUES (?, ?, ?, ?, ?, ?)`).run(id, account, displayName, credentials.salt, credentials.hash, role);
+      this.database.prepare(`INSERT INTO local_user (id, account, display_name, password_salt, password_hash, role, email)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`).run(id, account, displayName, credentials.salt, credentials.hash, role, email || null);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'SQLITE_CONSTRAINT_UNIQUE') throw new ConflictException('That account already exists.');
       throw error;
@@ -120,19 +123,21 @@ export class LocalAuthService implements OnModuleInit {
     return this.listUsers().find(user => user.userId === id)!;
   }
 
-  updateUser(id: string, input: { displayName?: unknown; role?: unknown; enabled?: unknown }): LocalUserSummary {
+  updateUser(id: string, input: { displayName?: unknown; role?: unknown; enabled?: unknown; email?: unknown }): LocalUserSummary {
     const current = this.database.prepare('SELECT * FROM local_user WHERE id = ?').get(id) as StoredUser | undefined;
     if (!current) throw new NotFoundException('User not found.');
     const displayName = input.displayName === undefined ? current.display_name : String(input.displayName).trim();
     const role = input.role === undefined ? current.role : String(input.role);
     const enabled = input.enabled === undefined ? Boolean(current.enabled) : input.enabled;
+    const email = input.email === undefined ? current.email || '' : this.validateEmail(input.email);
     if (!displayName || displayName.length > 80 || !ALLOWED_ROLES.has(role) || typeof enabled !== 'boolean') throw new BadRequestException('Invalid user update.');
     if (current.role === 'role_admin' && current.enabled && (role !== 'role_admin' || !enabled)) {
       const admins = this.database.prepare("SELECT COUNT(*) AS count FROM local_user WHERE role = 'role_admin' AND enabled = 1").get() as { count: number };
       if (admins.count <= 1) throw new ConflictException('The last enabled administrator cannot be disabled or demoted.');
     }
-    this.database.prepare(`UPDATE local_user SET display_name = ?, role = ?, enabled = ?, auth_version = auth_version + 1,
-      updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`).run(displayName, role, enabled ? 1 : 0, id);
+    const authChanged = displayName !== current.display_name || role !== current.role || enabled !== Boolean(current.enabled);
+    this.database.prepare(`UPDATE local_user SET display_name = ?, role = ?, enabled = ?, email = ?, auth_version = auth_version + ?,
+      updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`).run(displayName, role, enabled ? 1 : 0, email || null, authChanged ? 1 : 0, id);
     return this.listUsers().find(user => user.userId === id)!;
   }
 
@@ -151,6 +156,14 @@ export class LocalAuthService implements OnModuleInit {
     if (!displayName || displayName.length > 80) throw new BadRequestException('Display name is required and must be at most 80 characters.');
     if (password.length < 8 || password.length > 256) throw new BadRequestException('Password must contain 8 to 256 characters.');
     if (!ALLOWED_ROLES.has(role)) throw new BadRequestException('Role must be role_operator or role_admin.');
+  }
+
+  private validateEmail(value: unknown): string {
+    const email = typeof value === 'string' ? value.trim() : '';
+    if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+      throw new BadRequestException('请输入有效的操作员邮箱地址。');
+    }
+    return email;
   }
 
   private toLocalUser(row: StoredUser): LocalUser {
@@ -204,7 +217,7 @@ export class LocalAuthService implements OnModuleInit {
 
   private cookie(value: string, maxAge: number): string {
     const secure = process.env.LOCAL_AUTH_COOKIE_SECURE === 'true' ? '; Secure' : '';
-    return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure}`;
+    return `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
   }
 
   private readCookie(header: string | undefined, name: string): string | undefined {

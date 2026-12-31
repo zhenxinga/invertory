@@ -35,6 +35,8 @@ import type {
   UpdateProductRequest,
   ProductListParams,
   ProductListResponse,
+  PendingOutboundCompletion,
+  CompleteOutboundRecipientRequest,
   Product,
   CreateInboundRequest,
   UpdateInboundRequest,
@@ -299,6 +301,21 @@ export async function createOutbound(data: CreateOutboundRequest): Promise<Outbo
   }
 }
 
+export async function quickOutbound(productId: string, idempotencyKey: string): Promise<OutboundRecord> {
+  const response = await backendRequest({ url: '/api/outbounds/quick', method: 'POST', data: { productId, idempotencyKey } });
+  return assertSuccess(response);
+}
+
+export async function getPendingOutboundCompletion(): Promise<PendingOutboundCompletion[]> {
+  const response = await backendRequest({ url: '/api/outbounds/pending-completion', method: 'GET' });
+  return assertSuccess(response);
+}
+
+export async function completeOutboundRecipients(id: string, data: CompleteOutboundRecipientRequest): Promise<OutboundRecord> {
+  const response = await backendRequest({ url: `/api/outbounds/${encodeURIComponent(id)}/completion`, method: 'PATCH', data });
+  return assertSuccess(response);
+}
+
 export async function updateOutbound(id: string, data: UpdateOutboundRequest): Promise<OutboundRecord> {
   try {
     const response = await backendRequest({
@@ -489,7 +506,7 @@ export async function updateEmailConfig(data: UpdateEmailConfigRequest): Promise
 export async function testEmailConfig(): Promise<EmailTestResult> {
   try {
     const response = await backendRequest({
-      url: '/api/email/config/test',
+      url: '/api/email/test',
       method: 'POST',
     });
     return assertSuccess(response);

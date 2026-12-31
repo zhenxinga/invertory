@@ -14,7 +14,7 @@ import { inventoryColumns } from '@shared/api.interface';
 type StoredProduct = typeof product.$inferSelect;
 type ProductDatabase = BetterSQLite3Database<typeof sqliteSchema>;
 type ProductTransaction = Parameters<Parameters<ProductDatabase['transaction']>[0]>[0];
-type MovementRecord = { productId: string; quantity: number | null; warehouse: string | null; items: Array<{ productId: string; quantity: number }> | null };
+type MovementRecord = { productId: string; quantity: number | null; warehouse: string | null; createdAt: string | null; items: Array<{ productId: string; quantity: number }> | null };
 
 @Injectable()
 export class ProductService {
@@ -63,14 +63,31 @@ export class ProductService {
   async findAll(params: ProductListParams): Promise<ProductListResponse> {
     const { page = 1, pageSize = 20, keyword, status, warehouse, sortField, sortOrder } = params;
     const products = this.db.select().from(product).all();
-    const inbound = status === 'received' ? this.db.select().from(inboundRecord).all() : [];
-    const outbound = status === 'shipped' ? this.db.select().from(outboundRecord).all() : [];
-    const movementIds = (records: MovementRecord[]) => new Set(records.flatMap((record) => {
-      const lines = record.items?.length ? record.items : [{ productId: record.productId, quantity: record.quantity ?? 0 }];
-      return lines.filter((line) => line.quantity > 0).map((line) => line.productId);
-    }));
-    const receivedIds = movementIds(inbound);
-    const shippedIds = movementIds(outbound);
+    const movementTimes = new Map<string, { received: number; shipped: number }>();
+    if (status === 'received' || status === 'shipped') {
+      const parseTime = (value: string | null | undefined): number => {
+        if (!value) return 0;
+        const normalized = /^\d{8}$/.test(value) ? `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}T00:00:00` : value;
+        const parsed = Date.parse(normalized);
+        return Number.isFinite(parsed) ? parsed : 0;
+      };
+      const movements: Array<{ record: MovementRecord; type: 'received' | 'shipped' }> = [
+        ...this.db.select().from(inboundRecord).all().map(record => ({ record, type: 'received' as const })),
+        ...this.db.select().from(outboundRecord).all().map(record => ({ record, type: 'shipped' as const })),
+      ];
+      for (const movement of movements) {
+        const { record, type } = movement;
+        const lines = record.items?.length ? record.items : [{ productId: record.productId, quantity: record.quantity ?? 0 }];
+        const at = parseTime(record.createdAt);
+        if (!at) continue;
+        for (const line of lines) {
+          if (line.quantity <= 0) continue;
+          const previous = movementTimes.get(line.productId) || { received: 0, shipped: 0 };
+          previous[type] = Math.max(previous[type], at);
+          movementTimes.set(line.productId, previous);
+        }
+      }
+    }
     const areaField = inventoryColumns[0];
     let filtered = products.filter((item) => {
       if (keyword) {
@@ -79,10 +96,28 @@ export class ProductService {
         if (!item.name.toLocaleLowerCase().includes(term) && !item.code.toLocaleLowerCase().includes(term) && !ledger.includes(term)) return false;
       }
       if (warehouse && String(item.assetLedger?.[areaField] || '').trim() !== warehouse) return false;
-      if (status === 'lowStock' && (item.currentStock ?? 0) >= 10) return false;
-      if (status === 'received' && !receivedIds.has(item.id)) return false;
-      if (status === 'shipped' && !shippedIds.has(item.id)) return false;
-      if (status && !['lowStock', 'received', 'shipped'].includes(status) && item.sellableStatus !== status) return false;
+      const deviceStatus = String(item.assetLedger?.[inventoryColumns[12]] || '').trim();
+      if (status === 'transferred' && deviceStatus !== '\u8c03\u62e8') return false;
+      if (status === 'received' || status === 'shipped') {
+        // A device explicitly marked as transferred belongs only to the transfer filter.
+        if (deviceStatus === '\u8c03\u62e8') return false;
+        const toTime = (value: string): number => {
+          if (!value) return 0;
+          const normalized = /^\d{8}$/.test(value) ? `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}T00:00:00` : value;
+          const parsed = Date.parse(normalized);
+          return Number.isFinite(parsed) ? parsed : 0;
+        };
+        const ledgerReceivedAt = toTime(String(item.assetLedger?.[inventoryColumns[9]] || '').trim());
+        const ledgerShippedAt = toTime(String(item.assetLedger?.[inventoryColumns[10]] || '').trim());
+        const events = movementTimes.get(item.id) || { received: 0, shipped: 0 };
+        const receivedAt = Math.max(events.received, ledgerReceivedAt);
+        const shippedAt = Math.max(events.shipped, ledgerShippedAt);
+        if (!receivedAt && !shippedAt) return false;
+        const latestType = shippedAt >= receivedAt ? 'shipped' : 'received';
+        if (latestType !== status) return false;
+        if (status === 'received' && (item.currentStock ?? 0) <= 0) return false;
+      }
+      if (status && !['transferred', 'received', 'shipped'].includes(status) && item.sellableStatus !== status) return false;
       return true;
     });
     if (sortField === 'currentStock') {

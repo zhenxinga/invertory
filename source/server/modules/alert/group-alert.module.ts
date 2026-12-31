@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import * as sqliteSchema from '@server/database/sqlite/business.schema';
 import { automationConfig, product, stocktakeItem, stocktakeOrder } from '@server/database/sqlite/business.schema';
 import { LOCAL_DRIZZLE_DATABASE } from '@server/database/sqlite/tokens';
-import { NeedLogin, CanRole } from '../../auth/local-auth.decorators';
+import { CanRole } from '../../auth/local-auth.decorators';
 
 const STATE_ID = 'inventory_group_alert_state';
 type GroupAlertRule = {
@@ -124,7 +124,6 @@ export class GroupAlertService implements OnModuleInit, OnModuleDestroy {
 }
 
 @Controller('api/group-alerts')
-@NeedLogin()
 class GroupAlertController {
   constructor(private readonly service: GroupAlertService) {}
   @Get() list() { return this.service.snapshot(); }

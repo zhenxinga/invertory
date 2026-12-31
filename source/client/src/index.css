@@ -5,3 +5,16 @@
 
 @source "../../node_modules/streamdown/dist/*.js";
 @config "../../tailwind.config.ts";
+/* Hide the platform-generated Miaoda corner badge in the standalone local app. */
+[data-custom-element="miaoda-watermark"],
+[data-custom-element="miaoda-watermark-mobile"] {
+  display: none !important;
+}
+
+/* Keep wide business tables inside their own horizontal scrollers. */
+html, body, #root {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+}

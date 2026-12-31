@@ -8,6 +8,7 @@ import ProductsPage from './pages/ProductsPage/ProductsPage';
 import ProductDetailPage from './pages/ProductDetailPage/ProductDetailPage';
 import InboundPage from './pages/InboundPage/InboundPage';
 import OutboundPage from './pages/OutboundPage/OutboundPage';
+import OutboundCompletionPage from './pages/OutboundPage/OutboundCompletionPage';
 import AlertsPage from './pages/AlertsPage/GroupAlertsPage';
 import AnalyticsPage from './pages/AnalyticsPage/AnalyticsPage';
 import WarehouseSettingsPage from './pages/WarehouseSettingsPage/WarehouseSettingsPage';
@@ -27,6 +28,7 @@ const RoutesComponent = () => {
         <Route path="/inbound" element={<InboundPage />} />
         <Route path="/returns" element={<InboundPage />} />
         <Route path="/outbound" element={<OutboundPage />} />
+        <Route path="/outbound/pending" element={<OutboundCompletionPage />} />
         <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="/stocktake" element={<StocktakePage />} />
         <Route path="/settings/warehouses" element={<WarehouseSettingsPage />} />

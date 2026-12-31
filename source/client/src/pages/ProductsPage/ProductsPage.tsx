@@ -48,7 +48,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { FileAttachment } from '@shared/api.interface';
-import { getProducts, createProduct, createInbound, createOutbound, getWarehouses, getProductWarehouseStock, deleteProduct, deleteProducts } from '@/api';
+import { getProducts, createProduct, createInbound, createOutbound, quickOutbound, getWarehouses, getProductWarehouseStock, deleteProduct, deleteProducts } from '@/api';
 import type { Product, Warehouse } from '@shared/api.interface';
 import { useLocalUserProfile } from '@/hooks/useLocalUserProfile';
 import { downloadProductTemplate, parseProductExcelFile, ProductImportItem } from '@/utils/excel-import';
@@ -58,6 +58,24 @@ import { inventoryColumns, type AssetLedger } from '@shared/api.interface';
 import { AssetLedgerFields } from '@/components/AssetLedgerFields';
 import { Image } from '@client/src/components/ui/image';
 
+function highlightMatch(value: string, query: string): React.ReactNode {
+  const needle = query.trim();
+  if (!needle) return value;
+  const source = value.toLocaleLowerCase();
+  const target = needle.toLocaleLowerCase();
+  const parts: React.ReactNode[] = [];
+  let cursor = 0;
+  let match = source.indexOf(target, cursor);
+  while (match >= 0) {
+    if (match > cursor) parts.push(value.slice(cursor, match));
+    parts.push(<mark key={`${match}-${parts.length}`} className="rounded-sm bg-yellow-200 px-0.5 text-yellow-950">{value.slice(match, match + needle.length)}</mark>);
+    cursor = match + needle.length;
+    match = source.indexOf(target, cursor);
+  }
+  if (cursor < value.length) parts.push(value.slice(cursor));
+  return parts;
+}
+
 const ProductsPage: React.FC = () => {
   const navigate = useNavigate();
   const [products, setProducts] = useState<Product[]>([]);
@@ -65,11 +83,13 @@ const ProductsPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'lowStock' | 'shipped' | 'received'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'transferred' | 'shipped' | 'received'>('all');
   const [warehouseFilter, setWarehouseFilter] = useState<string>('all');
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [quickOutboundIds, setQuickOutboundIds] = useState<string[]>([]);
+  const quickOutboundKeys = React.useRef(new Map<string, string>());
 
   // 权限检查
   const currentUser = useLocalUserProfile();
@@ -142,6 +162,29 @@ const ProductsPage: React.FC = () => {
       toast.error('加载货品列表失败');
     } finally {
       if (request === latestListRequest.current) setLoading(false);
+    }
+  };
+
+  const handleQuickOutbound = async (item: Product) => {
+    const currentStock = Number(item.currentStock || 0);
+    const deviceStatus = String(item.assetLedger?.[inventoryColumns[12]] || '').trim();
+    if (['领用', '调拨'].includes(deviceStatus)) {
+      toast.error(`设备状态为“${deviceStatus}”，不能再次出库。`);
+      return;
+    }
+    if (currentStock < 1 || quickOutboundIds.includes(item.id)) return;
+    const idempotencyKey = quickOutboundKeys.current.get(item.id) || window.crypto.randomUUID();
+    quickOutboundKeys.current.set(item.id, idempotencyKey);
+    setQuickOutboundIds(current => current.includes(item.id) ? current : [...current, item.id]);
+    try {
+      await quickOutbound(item.id, idempotencyKey);
+      quickOutboundKeys.current.delete(item.id);
+      toast.success('快速出库已登记，领用人和部门稍后补全。');
+      await loadProducts();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '快速出库失败，请重试。');
+    } finally {
+      setQuickOutboundIds(current => current.filter(id => id !== item.id));
     }
   };
 
@@ -473,12 +516,10 @@ const ProductsPage: React.FC = () => {
                 全部
               </Button>
               <Button
-                variant={statusFilter === 'lowStock' ? 'default' : 'outline'}
-                onClick={() => { setPage(1); setStatusFilter('lowStock'); }}
-                className={statusFilter === 'lowStock' ? 'bg-primary text-primary-foreground' : ''}
-              >
-                库存小于10
-              </Button>
+                variant={statusFilter === 'transferred' ? 'default' : 'outline'}
+                onClick={() => { setPage(1); setStatusFilter('transferred'); }}
+                className={statusFilter === 'transferred' ? 'bg-primary text-primary-foreground' : ''}
+              >调拨</Button>
               <Button
                 variant={statusFilter === 'shipped' ? 'default' : 'outline'}
                 onClick={() => { setPage(1); setStatusFilter('shipped'); }}
@@ -501,13 +542,14 @@ const ProductsPage: React.FC = () => {
           <div className="overflow-x-auto">
             <table className="min-w-[1800px] w-full text-sm">
               <thead className="sticky top-0 bg-muted/90">
-                <tr>{isAdmin && <th className="border-b px-3 py-3"><input type="checkbox" aria-label="全选当前页" checked={products.length > 0 && products.every(p => selectedProductIds.includes(p.id))} onChange={(e) => setSelectedProductIds(e.target.checked ? [...new Set([...selectedProductIds, ...products.map(p => p.id)])] : selectedProductIds.filter(id => !products.some(p => p.id === id)))} /></th>}{inventoryColumns.map((column) => <th key={column} className="border-b px-3 py-3 text-left font-medium">{column}</th>)}<th className="border-b px-3 py-3 text-right">{'\u64cd\u4f5c'}</th></tr>
+                <tr>{isAdmin && <th className="border-b px-3 py-3"><input type="checkbox" aria-label="全选当前页" checked={products.length > 0 && products.every(p => selectedProductIds.includes(p.id))} onChange={(e) => setSelectedProductIds(e.target.checked ? [...new Set([...selectedProductIds, ...products.map(p => p.id)])] : selectedProductIds.filter(id => !products.some(p => p.id === id)))} /></th>}<th className="border-b px-3 py-3 text-left font-medium">快速出库</th>{inventoryColumns.map((column) => <th key={column} className="border-b px-3 py-3 text-left font-medium">{column}</th>)}<th className="border-b px-3 py-3 text-right">{'\u64cd\u4f5c'}</th></tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {loading ? <tr><td colSpan={inventoryColumns.length + 1} className="py-8 text-center text-muted-foreground">{'\u52a0\u8f7d\u4e2d...'} </td></tr> : products.length === 0 ? <tr><td colSpan={inventoryColumns.length + 1} className="py-8 text-center text-muted-foreground">{'\u6682\u65e0\u8d27\u54c1\u6570\u636e'}</td></tr> : products.map((product) => (
+                {loading ? <tr><td colSpan={inventoryColumns.length + (isAdmin ? 3 : 2)} className="py-8 text-center text-muted-foreground">{'\u52a0\u8f7d\u4e2d...'} </td></tr> : products.length === 0 ? <tr><td colSpan={inventoryColumns.length + (isAdmin ? 3 : 2)} className="py-8 text-center text-muted-foreground">{'\u6682\u65e0\u8d27\u54c1\u6570\u636e'}</td></tr> : products.map((product) => (
                   <tr key={product.id} className="hover:bg-muted/40">
                     {isAdmin && <td className="px-3 py-3"><input type="checkbox" aria-label={`选择${product.name}`} checked={selectedProductIds.includes(product.id)} onChange={(e) => setSelectedProductIds(e.target.checked ? [...selectedProductIds, product.id] : selectedProductIds.filter(id => id !== product.id))} /></td>}
-                    {inventoryColumns.map((column) => <td key={column} className="max-w-[280px] whitespace-nowrap px-3 py-3" title={column === '\u6570\u91cf' ? String(product.currentStock) : product.assetLedger?.[column] || ''}>{column === '\u6570\u91cf' ? product.currentStock : product.assetLedger?.[column] || ''}</td>)}
+                    <td className="whitespace-nowrap px-3 py-3"><Button size="sm" variant="outline" className="border-blue-200 bg-blue-50 text-blue-700 hover:border-blue-300 hover:bg-blue-100 hover:text-blue-800 disabled:border-muted disabled:bg-muted disabled:text-muted-foreground" disabled={Number(product.currentStock || 0) < 1 || ['领用', '调拨'].includes(String(product.assetLedger?.[inventoryColumns[12]] || '').trim()) || quickOutboundIds.includes(product.id)} onClick={() => void handleQuickOutbound(product)}>{quickOutboundIds.includes(product.id) ? '登记中…' : '出库'}</Button></td>
+                    {inventoryColumns.map((column) => { const value = column === '\u6570\u91cf' ? String(product.currentStock ?? 0) : product.assetLedger?.[column] || ''; return <td key={column} className="max-w-[280px] whitespace-nowrap px-3 py-3" title={value}>{column === inventoryColumns[7] ? highlightMatch(value, debouncedKeyword) : value}</td>; })}
                     <td className="whitespace-nowrap px-3 py-3 text-right"><Button variant="ghost" size="sm" onClick={() => navigate(`/products/${product.id}`)}>{'\u8be6\u60c5'}<ArrowRight className="ml-1 h-4 w-4" /></Button>{isAdmin && <Button variant="ghost" size="sm" onClick={() => { setProductToDelete(product); setIsDeleteDialogOpen(true); }} className="text-destructive"><Trash2 className="h-4 w-4" /></Button>}</td>
                   </tr>
                 ))}

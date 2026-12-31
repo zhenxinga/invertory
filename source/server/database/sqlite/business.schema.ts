@@ -143,6 +143,7 @@ export const localUser = sqliteTable('local_user', {
   id: text('id').primaryKey(),
   account: text('account').notNull(),
   displayName: text('display_name').notNull(),
+  email: text('email'),
   passwordSalt: text('password_salt').notNull(),
   passwordHash: text('password_hash').notNull(),
   role: text('role', { enum: ['role_admin', 'role_operator'] }).notNull(),

@@ -37,6 +37,25 @@ export class OutboundController {
 
   @CanRole(['role_operator', 'role_admin'])
   @NeedLogin()
+  @Post('quick')
+  quickCreate(@Req() req: Request, @Body() body: { productId?: string; idempotencyKey?: string }) {
+    return this.outboundService.quickCreate(body?.productId || '', body?.idempotencyKey || '', req.userContext.userId, req.userContext.userName);
+  }
+
+  @CanRole(['role_operator', 'role_admin'])
+  @NeedLogin()
+  @Get('pending-completion')
+  pendingCompletion() { return this.outboundService.listPendingCompletion(); }
+
+  @CanRole(['role_operator', 'role_admin'])
+  @NeedLogin()
+  @Patch(':id/completion')
+  completeRecipients(@Req() req: Request, @Param('id') id: string, @Body() body: import('@shared/api.interface').CompleteOutboundRecipientRequest) {
+    return this.outboundService.completeRecipients(id, body, req.userContext.userId);
+  }
+
+  @CanRole(['role_operator', 'role_admin'])
+  @NeedLogin()
   @Get()
   async findAll(
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,

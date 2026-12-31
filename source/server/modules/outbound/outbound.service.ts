@@ -7,7 +7,7 @@ import { alertRecord, outboundRecord, product } from '@server/database/sqlite/bu
 import { LOCAL_DRIZZLE_DATABASE } from '@server/database/sqlite/tokens';
 import { assertProductsNotLockedByStocktake } from '@server/database/sqlite/inventory-lock';
 import { hashRequestPayload, validateIdempotencyKey } from '@server/database/sqlite/request-idempotency';
-import type { CreateOutboundRequest, OutboundItem, OutboundListParams, OutboundListResponse, OutboundRecord as IOutboundRecord, UpdateOutboundRequest } from '@shared/api.interface';
+import type { CompleteOutboundRecipientRequest, CreateOutboundRequest, OutboundItem, OutboundListParams, OutboundListResponse, OutboundRecord as IOutboundRecord, PendingOutboundCompletion, UpdateOutboundRequest } from '@shared/api.interface';
 import { inventoryColumns, OutboundTypeMap } from '@shared/api.interface';
 import { OrderNumberService } from '../order-number/order-number.service';
 
@@ -33,7 +33,9 @@ export class OutboundService {
       throw new BadRequestException('同一商品请合并为一条出库明细');
     }
     const idempotencyKey = validateIdempotencyKey(data.idempotencyKey);
-    const requestHash = idempotencyKey ? hashRequestPayload({
+    const requestHash = idempotencyKey ? hashRequestPayload(data.quickOutbound ? {
+      productId: data.items[0]?.productId, quantity: data.items[0]?.quantity, quickOutbound: true,
+    } : {
       items: data.items, operator: data.operator, warehouse: data.warehouse, remark: data.remark,
       outType: type, sourceWarehouse: data.sourceWarehouse, attachments: data.attachments || [],
     }) : undefined;
@@ -56,17 +58,23 @@ export class OutboundService {
       const orderNo = this.orderNumberService.generateOrderNumberInTransaction(tx, 'outbound', recordId);
 
       const now = new Date().toISOString();
-      const today = now.slice(0, 10).replaceAll('-', '');
+      const localDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now));
+      const today = localDate.replaceAll('-', '');
       const updatedProducts: (typeof product.$inferSelect)[] = [];
       const items: OutboundItem[] = [];
       for (const requested of data.items) {
         const current = tx.select().from(product).where(eq(product.id, requested.productId)).get();
         if (!current) throw new NotFoundException(`商品不存在 ${requested.productId}`);
+        const currentDeviceStatus = String(current.assetLedger?.[inventoryColumns[12]] || '').trim();
+        if (data.quickOutbound && ['领用', '调拨'].includes(currentDeviceStatus)) {
+          throw new ConflictException(`设备状态为“${currentDeviceStatus}”，不能再次快速出库。`);
+        }
         const ledger = {
           ...(current.assetLedger || {}), ...(requested.assetLedger || {}),
           [inventoryColumns[8]]: type === 'requisition' ? '领用出库' : type,
           [inventoryColumns[10]]: today, [inventoryColumns[2]]: String(requested.quantity),
           关联出库单号: orderNo,
+          ...(data.quickOutbound ? { [inventoryColumns[13]]: '', [inventoryColumns[14]]: '' } : {}),
         };
         const [updated] = tx.update(product).set({
           currentStock: sql`${product.currentStock} - ${requested.quantity}`, assetLedger: ledger,
@@ -74,7 +82,7 @@ export class OutboundService {
         }).where(and(eq(product.id, requested.productId), gte(product.currentStock, requested.quantity))).returning().all();
         if (!updated) throw new ConflictException(`库存不足: ${current.name}，出库数量 ${requested.quantity}`);
         updatedProducts.push(updated);
-        items.push({ ...requested, productName: current.name, stockAfter: updated.currentStock ?? 0 });
+        items.push({ ...requested, assetLedger: ledger, productName: current.name, stockAfter: updated.currentStock ?? 0 });
       }
       const first = items[0];
       const [record] = tx.insert(outboundRecord).values({
@@ -88,6 +96,78 @@ export class OutboundService {
       return { record, items, productMap, totalQuantity: items.reduce((sum, item) => sum + item.quantity, 0) };
     }, { behavior: 'immediate' });
     return this.toRecord(result.record, result.items, result.productMap.get(result.items[0].productId)?.name, result.totalQuantity);
+  }
+
+  async quickCreate(productId: string, idempotencyKey: string, userId: string, userName: string): Promise<IOutboundRecord> {
+    if (!productId?.trim()) throw new BadRequestException('缺少商品编号。');
+    const [current] = this.db.select().from(product).where(eq(product.id, productId.trim())).all();
+    if (!current) throw new NotFoundException('商品不存在。');
+    const warehouse = String(current.assetLedger?.[inventoryColumns[0]] || '').trim() || undefined;
+    return this.create({
+      idempotencyKey,
+      quickOutbound: true,
+      items: [{ productId: productId.trim(), quantity: 1 }],
+      operator: userName,
+      warehouse,
+      outType: 'requisition',
+    }, userId);
+  }
+
+  listPendingCompletion(todayOnly = false): PendingOutboundCompletion[] {
+    const todayParts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const today = `${todayParts.find(item => item.type === 'year')?.value}-${todayParts.find(item => item.type === 'month')?.value}-${todayParts.find(item => item.type === 'day')?.value}`;
+    const records = this.db.select().from(outboundRecord).orderBy(desc(outboundRecord.createdAt)).all();
+    const result: PendingOutboundCompletion[] = [];
+    for (const record of records) {
+      if (todayOnly && new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(record.createdAt || 0)) !== today) continue;
+      const items = (record.items || []) as OutboundItem[];
+      for (const item of items) {
+        const ledger = item.assetLedger || {};
+        const recipientName = String(ledger[inventoryColumns[14]] || '').trim();
+        const recipientDepartment = String(ledger[inventoryColumns[13]] || '').trim();
+        if (recipientName && recipientDepartment) continue;
+        result.push({
+          recordId: record.id, orderNo: record.orderNo || undefined, createdAt: record.createdAt || '',
+          operator: record.operator, productId: item.productId, productName: item.productName || item.productId,
+          serialNumber: String(ledger[inventoryColumns[7]] || ''), quantity: item.quantity,
+          deviceStatus: String(ledger[inventoryColumns[12]] || ''),
+          recipientName, recipientDepartment,
+        });
+      }
+    }
+    return result;
+  }
+
+  completeRecipients(id: string, data: CompleteOutboundRecipientRequest, userId: string): IOutboundRecord {
+    if (!Array.isArray(data.items) || data.items.length === 0) throw new BadRequestException('请填写至少一条领用信息。');
+    for (const item of data.items) {
+      if (!item.productId?.trim() || !item.recipientName?.trim() || !item.recipientDepartment?.trim()) {
+        throw new BadRequestException('领用人和领用部门都必须填写。');
+      }
+      if (item.deviceStatus && !['调拨', '封存', '归还', '借用', '老旧', '房总经理归还', '领用', '收回'].includes(item.deviceStatus)) throw new BadRequestException('设备状态无效。');
+    }
+    const result = this.db.transaction((tx) => {
+      const [record] = tx.select().from(outboundRecord).where(eq(outboundRecord.id, id)).all();
+      if (!record) throw new NotFoundException('出库记录不存在。');
+      const oldItems = (record.items || []) as OutboundItem[];
+      assertProductsNotLockedByStocktake(tx, oldItems.map(item => item.productId));
+      const updates = new Map(data.items.map(item => [item.productId, item]));
+      const changed: OutboundItem[] = [];
+      const nextItems = oldItems.map(item => {
+        const update = updates.get(item.productId);
+        if (!update) return item;
+        const ledger = { ...(item.assetLedger || {}), [inventoryColumns[14]]: update.recipientName.trim(), [inventoryColumns[13]]: update.recipientDepartment.trim(), [inventoryColumns[12]]: update.deviceStatus };
+        changed.push({ ...item, assetLedger: ledger });
+        const [currentProduct] = tx.select().from(product).where(eq(product.id, item.productId)).all();
+        if (currentProduct) tx.update(product).set({ assetLedger: { ...(currentProduct.assetLedger || {}), [inventoryColumns[14]]: update.recipientName.trim(), [inventoryColumns[13]]: update.recipientDepartment.trim(), [inventoryColumns[12]]: update.deviceStatus }, updatedAt: new Date().toISOString(), updatedBy: userId }).where(eq(product.id, item.productId)).run();
+        return { ...item, assetLedger: ledger };
+      });
+      if (changed.length !== updates.size) throw new NotFoundException('部分出库明细不存在。');
+      const [updated] = tx.update(outboundRecord).set({ items: nextItems, updatedAt: new Date().toISOString(), updatedBy: userId }).where(eq(outboundRecord.id, id)).returning().all();
+      return updated;
+    }, { behavior: 'immediate' });
+    const items = (result.items || []) as OutboundItem[];
+    return this.toRecord(result, items, items[0]?.productName, items.reduce((sum, item) => sum + item.quantity, 0));
   }
 
   async findAll(params: OutboundListParams): Promise<OutboundListResponse> {
