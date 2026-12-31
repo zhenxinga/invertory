@@ -23,7 +23,7 @@ export class StocktakeService {
     return { ...order, items };
   }
 
-  async create(body: { productIds?: string[]; warehouse?: string; remark?: string; operatorId?: string; reviewerId?: string }, userId: string, operatorId: string, reviewerId: string) {
+  async create(body: { productIds?: string[]; warehouse?: string; remark?: string; operatorId?: string; reviewerId?: string }, userId: string, operatorId: string, reviewerId: string | null) {
     const id = randomUUID();
     const order = this.db.transaction((tx) => {
       const requestedIds = body.productIds?.length ? [...new Set(body.productIds)] : undefined;

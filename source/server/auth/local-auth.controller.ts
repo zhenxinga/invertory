@@ -1,6 +1,7 @@
-import { Controller, Get, Post, Body, Req, Res } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Body, Req, Res, Param } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { LocalAuthService } from './local-auth.service';
+import { CanRole, NeedLogin } from './local-auth.decorators';
 
 @Controller('api/local-auth')
 export class LocalAuthController {
@@ -28,6 +29,33 @@ export class LocalAuthController {
     response.setHeader('Set-Cookie', this.auth.clearCookie());
     response.setHeader('Cache-Control', 'no-store, private, max-age=0');
     response.setHeader('Pragma', 'no-cache');
+    return { success: true };
+  }
+
+  @CanRole(['role_admin'])
+  @NeedLogin()
+  @Get('users')
+  users() { return this.auth.listUsers(); }
+
+  @CanRole(['role_admin'])
+  @NeedLogin()
+  @Post('users')
+  createUser(@Body() body: { account?: unknown; displayName?: unknown; password?: unknown; role?: unknown; email?: unknown }) {
+    return this.auth.createUser(body || {});
+  }
+
+  @CanRole(['role_admin'])
+  @NeedLogin()
+  @Patch('users/:id')
+  updateUser(@Param('id') id: string, @Body() body: { displayName?: unknown; role?: unknown; enabled?: unknown; email?: unknown }) {
+    return this.auth.updateUser(id, body || {});
+  }
+
+  @CanRole(['role_admin'])
+  @NeedLogin()
+  @Post('users/:id/password')
+  resetPassword(@Param('id') id: string, @Body() body: { password?: unknown }) {
+    this.auth.resetPassword(id, body?.password);
     return { success: true };
   }
 }

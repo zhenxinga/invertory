@@ -76,7 +76,7 @@ export type ProductListResponse = PaginatedResponse<Product>;
 /** 货品列表查询参数 */
 export interface ProductListParams extends PaginationParams {
   keyword?: string;
-  status?: ProductStatus | 'lowStock' | 'shipped' | 'received';
+  status?: ProductStatus | 'lowStock' | 'shipped' | 'received' | 'transferred';
   warehouse?: string;
   sortField?: 'currentStock';
   sortOrder?: 'asc' | 'desc';
@@ -229,6 +229,24 @@ export interface OutboundItem {
   assetLedger?: AssetLedger;
 }
 
+export interface PendingOutboundCompletion {
+  recordId: string;
+  orderNo?: string;
+  createdAt: string;
+  operator: string;
+  productId: string;
+  productName: string;
+  serialNumber: string;
+  quantity: number;
+  deviceStatus: string;
+  recipientName: string;
+  recipientDepartment: string;
+}
+
+export interface CompleteOutboundRecipientRequest {
+  items: Array<{ productId: string; recipientName: string; recipientDepartment: string; deviceStatus: string }>;
+}
+
 /** 出库记录 - 订单级聚合 */
 export interface OutboundRecord {
   id: string;
@@ -256,6 +274,7 @@ export interface OutboundRecord {
 export interface CreateOutboundRequest {
   /** Reuse the same key when retrying one create operation. */
   idempotencyKey?: string;
+  quickOutbound?: boolean;
   items: OutboundItem[];
   operator: string;
   warehouse?: string;

@@ -18,7 +18,6 @@ export class SystemConfigController {
   /**
    * 获取可售天数预警阈值配置
    */
-  @NeedLogin()
   @Get('threshold')
   async getThresholdConfig(): Promise<SellableDaysThresholdConfig> {
     return this.systemConfigService.getThresholdConfig();

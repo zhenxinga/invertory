@@ -24,7 +24,6 @@ import { NeedLogin, CanRole } from '../../auth/local-auth.decorators';
 export class AlertController {
   constructor(private readonly alertService: AlertService) {}
 
-  @NeedLogin()
   @Get()
   async findAll(
     @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
@@ -45,19 +44,16 @@ export class AlertController {
     return this.alertService.findAll(params);
   }
 
-  @NeedLogin()
   @Get('statistics')
   async getStatistics() {
     return this.alertService.getStatistics();
   }
 
-  @NeedLogin()
   @Get('inventory-summary')
   async getInventorySummary() {
     return this.alertService.getInventorySummary();
   }
 
-  @NeedLogin()
   @Get('high-frequency')
   async getHighFrequency(
     @Query('limit', new DefaultValuePipe(10), ParseIntPipe) limit: number,
@@ -84,7 +80,7 @@ export class AlertController {
 
   // ==================== 通知设置 API ====================
 
-  @CanRole(['role_operator', 'role_admin'])
+  @CanRole(['role_admin'])
   @NeedLogin()
   @Get('settings')
   async getSettings(@Req() req: Request) {
@@ -92,6 +88,7 @@ export class AlertController {
     return this.alertService.getNotificationSettings(userId);
   }
 
+  @CanRole(['role_operator', 'role_admin'])
   @NeedLogin()
   @Post('settings')
   async saveSettings(
@@ -102,6 +99,7 @@ export class AlertController {
     return this.alertService.saveNotificationSettings(userId, data);
   }
 
+  @CanRole(['role_operator', 'role_admin'])
   @NeedLogin()
   @Post('settings/migrate')
   async migrateLocalStorage(
@@ -112,6 +110,7 @@ export class AlertController {
     return this.alertService.migrateLocalStorage(userId, data);
   }
 
+  @CanRole(['role_operator', 'role_admin'])
   @NeedLogin()
   @Post('sync')
   async syncAlerts() {

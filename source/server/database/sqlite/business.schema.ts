@@ -139,6 +139,20 @@ export const automationConfig = sqliteTable('automation_config', {
   createdAt: timestamp('_created_at'), createdBy: text('_created_by'), updatedAt: timestamp('_updated_at'), updatedBy: text('_updated_by'),
 }, (t) => [index('idx_automation_config_key').on(t.configKey)]);
 
+export const localUser = sqliteTable('local_user', {
+  id: text('id').primaryKey(),
+  account: text('account').notNull(),
+  displayName: text('display_name').notNull(),
+  email: text('email'),
+  passwordSalt: text('password_salt').notNull(),
+  passwordHash: text('password_hash').notNull(),
+  role: text('role', { enum: ['role_admin', 'role_operator'] }).notNull(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  authVersion: integer('auth_version').notNull().default(1),
+  createdAt: timestamp('created_at'),
+  updatedAt: timestamp('updated_at'),
+}, (t) => [uniqueIndex('idx_local_user_account_nocase').on(t.account), index('idx_local_user_enabled_role').on(t.enabled, t.role)]);
+
 export const systemConfig = sqliteTable('system_config', {
   id: text('id').primaryKey().$defaultFn(randomUUID), configKey: text('config_key').notNull(), configValue: text('config_value').notNull(), description: text('description'),
   createdAt: timestamp('_created_at'), createdBy: text('_created_by'), updatedAt: timestamp('_updated_at'), updatedBy: text('_updated_by'),

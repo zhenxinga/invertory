@@ -12,7 +12,6 @@ import type { AnalyticsParams } from '@shared/api.interface';
 export class AnalyticsController {
   constructor(private readonly analyticsService: AnalyticsService) {}
 
-  @NeedLogin()
   @Get()
   async getAnalytics(
     @Query('startDate') startDate?: string,

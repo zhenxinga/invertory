@@ -32,9 +32,10 @@ export class InboundController {
     @Body() data: CreateInboundRequest,
   ) {
     const { userId } = req.userContext;
-    return this.inboundService.create(data, userId);
+    return this.inboundService.create({ ...data, operator: req.userContext.userName }, userId);
   }
 
+  @CanRole(['role_operator', 'role_admin'])
   @NeedLogin()
   @Get()
   async findAll(
@@ -60,12 +61,14 @@ export class InboundController {
     return this.inboundService.findAll(params);
   }
 
+  @CanRole(['role_operator', 'role_admin'])
   @NeedLogin()
   @Get(':id')
   async findOne(@Param('id') id: string) {
     return this.inboundService.findOne(id);
   }
 
+  @CanRole(['role_operator', 'role_admin'])
   @NeedLogin()
   @Patch(':id')
   async update(
@@ -74,9 +77,10 @@ export class InboundController {
     @Body() data: UpdateInboundRequest,
   ) {
     const { userId } = req.userContext;
-    return this.inboundService.update(id, data, userId);
+    return this.inboundService.update(id, { ...data, operator: req.userContext.userName }, userId);
   }
 
+  @CanRole(['role_admin'])
   @NeedLogin()
   @Delete(':id')
   async remove(@Param('id') id: string) {

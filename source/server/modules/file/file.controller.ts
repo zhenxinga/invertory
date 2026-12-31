@@ -26,6 +26,7 @@ export class FileController {
   /**
    * 单文件上传
    */
+  @CanRole(['role_operator', 'role_admin'])
   @NeedLogin()
   @Post('upload')
   @UseInterceptors(FileInterceptor('file'))
@@ -45,6 +46,7 @@ export class FileController {
   /**
    * 多文件上传
    */
+  @CanRole(['role_operator', 'role_admin'])
   @NeedLogin()
   @Post('upload-multiple')
   @UseInterceptors(FilesInterceptor('files', 10))
@@ -65,6 +67,7 @@ export class FileController {
    * 获取TOS签名URL
    * 使用POST方法，因为需要传递敏感的配置信息
    */
+  @CanRole(['role_operator', 'role_admin'])
   @NeedLogin()
   @Post('signed-url')
   async getSignedUrl(
@@ -83,6 +86,7 @@ export class FileController {
   /**
    * 获取文件（用于展示/下载）
    */
+  @CanRole(['role_operator', 'role_admin'])
   @NeedLogin()
   @Get(':filename')
   async getFile(@Param('filename') filename: string, @Res() res: Response) {
@@ -101,6 +105,7 @@ export class FileController {
    /**
     * 获取 TOS 配置
     */
+   @CanRole(['role_admin'])
    @NeedLogin()
    @Get('config/tos')
    async getTOSConfig(@Req() req: Request) {

@@ -7,17 +7,19 @@ import { StocktakeService } from './stocktake.service';
 export class StocktakeController {
   constructor(private readonly service: StocktakeService) {}
 
+  @CanRole(['role_operator', 'role_admin'])
   @Get()
   list() { return this.service.list(); }
 
+  @CanRole(['role_operator', 'role_admin'])
   @Get(':id')
   get(@Param('id') id: string) { return this.service.get(id); }
 
   @Post()
   @CanRole(['role_operator', 'role_admin'])
-  create(@Body() body: { productIds?: string[]; warehouse?: string; remark?: string; operatorId?: string; reviewerId?: string }, @Req() req: any) {
+  create(@Body() body: { productIds?: string[]; warehouse?: string; remark?: string }, @Req() req: any) {
     const userId = req.userContext?.userId || 'local_admin';
-    return this.service.create(body, userId, body.operatorId || userId, body.reviewerId || 'admin');
+    return this.service.create(body, userId, userId, null);
   }
 
   @Patch(':id/items/:itemId')

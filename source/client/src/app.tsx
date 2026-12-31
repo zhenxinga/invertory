@@ -1,6 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Route, Routes, Navigate, useLocation } from 'react-router-dom';
-import axios from 'axios';
+import React from 'react';
+import { Route, Routes } from 'react-router-dom';
 
 import Layout from './components/Layout';
 import NotFound from './pages/NotFound/NotFound';
@@ -9,6 +8,7 @@ import ProductsPage from './pages/ProductsPage/ProductsPage';
 import ProductDetailPage from './pages/ProductDetailPage/ProductDetailPage';
 import InboundPage from './pages/InboundPage/InboundPage';
 import OutboundPage from './pages/OutboundPage/OutboundPage';
+import OutboundCompletionPage from './pages/OutboundPage/OutboundCompletionPage';
 import AlertsPage from './pages/AlertsPage/GroupAlertsPage';
 import AnalyticsPage from './pages/AnalyticsPage/AnalyticsPage';
 import WarehouseSettingsPage from './pages/WarehouseSettingsPage/WarehouseSettingsPage';
@@ -16,33 +16,11 @@ import ThresholdConfigPage from './pages/SettingsPage/ThresholdConfigPage/Thresh
 import StocktakePage from './pages/StocktakePage/StocktakePage';
 import LoginPage from './pages/LoginPage/LoginPage';
 
-const AuthenticatedLayout: React.FC = () => {
-  const location = useLocation();
-  const [state, setState] = useState<'checking' | 'allowed' | 'denied'>('checking');
-  useEffect(() => {
-    let active = true;
-    const check = async () => {
-      try {
-        const result = await axios.get<{ user: unknown }>('/api/local-auth/session', { withCredentials: true, headers: { 'Cache-Control': 'no-cache' } });
-        const authenticated = Boolean(result.data.user);
-        if (active) setState(authenticated ? 'allowed' : 'denied');
-      } catch {
-        if (active) setState('denied');
-      }
-    };
-    void check();
-    return () => { active = false; };
-  }, [location.pathname]);
-  if (state === 'checking') return <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">正在验证登录状态…</div>;
-  if (state === 'denied') return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
-  return <Layout />;
-};
-
 const RoutesComponent = () => {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route element={<AuthenticatedLayout />}>
+      <Route element={<Layout />}>
         <Route index element={<DashboardPage />} />
         <Route path="/products" element={<ProductsPage />} />
         <Route path="/products/:id" element={<ProductDetailPage />} />
@@ -50,6 +28,7 @@ const RoutesComponent = () => {
         <Route path="/inbound" element={<InboundPage />} />
         <Route path="/returns" element={<InboundPage />} />
         <Route path="/outbound" element={<OutboundPage />} />
+        <Route path="/outbound/pending" element={<OutboundCompletionPage />} />
         <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="/stocktake" element={<StocktakePage />} />
         <Route path="/settings/warehouses" element={<WarehouseSettingsPage />} />
